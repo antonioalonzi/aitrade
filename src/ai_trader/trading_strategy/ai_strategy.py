@@ -10,6 +10,8 @@ from ai_trader.trade.trade import Trade
 from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy
 from ai_trader.trading_utils import trading_indicators, trading_utils
 
+AI_STRATEGY_DECISION_MODE='INDICATORS_ONLY' # INDICATORS_ONLY, TICKS_ONLY, TICKS_AND_INDICATORS
+
 
 class AiOpenStrategy(OpenStrategy):
     def __init__(
@@ -28,8 +30,8 @@ class AiOpenStrategy(OpenStrategy):
         latest_market_data = market_data.iloc[-1]
         last_price = (latest_market_data['bid_close'] + latest_market_data['ask_close']) / 2
 
-        prompt_ai_market_data = build_market_data_ticks_for_ai(market_data, self.config['ai_strategy_decision_mode'])
-        indicators = calculate_indicators(market_data, self.config['ai_strategy_decision_mode'], self.config)
+        prompt_ai_market_data = build_market_data_ticks_for_ai(market_data)
+        indicators = calculate_indicators(market_data, self.config)
 
         system_prompt = _get_system_prompt(epic, 'open_a_position', self.config)
         user_prompt = _get_user_prompt(now, last_price, prompt_ai_market_data, indicators, None, None, 'open_a_position')
@@ -59,8 +61,8 @@ class AiCloseStrategy(CloseStrategy):
         last_price = (latest_market_data['bid_close'] + latest_market_data['ask_close']) / 2
         profit_or_loss = open_trade.calculate_profit_and_loss(last_price)
 
-        prompt_ai_market_data = build_market_data_ticks_for_ai(market_data, self.config['ai_strategy_decision_mode'])
-        indicators = calculate_indicators(market_data, self.config['ai_strategy_decision_mode'], self.config)
+        prompt_ai_market_data = build_market_data_ticks_for_ai(market_data)
+        indicators = calculate_indicators(market_data, self.config)
 
         system_prompt = _get_system_prompt(open_position['epic'], 'close_a_position', self.config)
         user_prompt = _get_user_prompt(now, last_price, prompt_ai_market_data, indicators, open_position, profit_or_loss, 'close_a_position')
@@ -74,8 +76,8 @@ class AiCloseStrategy(CloseStrategy):
 
 
 
-def build_market_data_ticks_for_ai(market_data: pd.DataFrame, ai_strategy_decision_mode: str) -> str | None:
-    if ai_strategy_decision_mode == 'INDICATORS_ONLY':
+def build_market_data_ticks_for_ai(market_data: pd.DataFrame) -> str | None:
+    if AI_STRATEGY_DECISION_MODE == 'INDICATORS_ONLY':
         return None
 
     if not market_data.empty:
@@ -86,8 +88,8 @@ def build_market_data_ticks_for_ai(market_data: pd.DataFrame, ai_strategy_decisi
     return None
 
 
-def calculate_indicators(market_data: pd.DataFrame, ai_strategy_decision_mode: str, config: dict) -> str | None:
-    if ai_strategy_decision_mode == 'TICKS_ONLY':
+def calculate_indicators(market_data: pd.DataFrame, config: dict) -> str | None:
+    if AI_STRATEGY_DECISION_MODE == 'TICKS_ONLY':
         return None
 
     if not market_data.empty:
@@ -125,8 +127,8 @@ def _get_system_prompt(epic: str, prompt_type: str, config: dict) -> str:
             _get_system_prompt_init(epic) +
             _get_system_prompt_response_format(prompt_type) +
             _get_system_prompt_trading_strategy(prompt_type) +
-            _get_system_prompt_market_data(config['ai_strategy_decision_mode']) +
-            _get_system_prompt_indicators(config['ai_strategy_decision_mode'])
+            _get_system_prompt_market_data() +
+            _get_system_prompt_indicators()
     )
 
 def _get_system_prompt_init(epic: str) -> str:
@@ -167,8 +169,8 @@ def _get_system_prompt_trading_strategy(prompt_type: str) -> str:
         )
     return ''
 
-def _get_system_prompt_market_data(ai_strategy_decision_mode: str) -> str:
-    if ai_strategy_decision_mode != 'INDICATORS_ONLY':
+def _get_system_prompt_market_data() -> str:
+    if AI_STRATEGY_DECISION_MODE != 'INDICATORS_ONLY':
         return (
             "Market Data is provided as a JSON payload where `ticks` contains multi-timeframe OHLC candles:"
             " - t=timestamp; tf=timeframe (e.g. 15m for a 15 minute candle); o=open; h=high, l=low, c=close, v=volume.\n"
@@ -176,8 +178,8 @@ def _get_system_prompt_market_data(ai_strategy_decision_mode: str) -> str:
     else:
         return ''
 
-def _get_system_prompt_indicators(ai_strategy_decision_mode: str) -> str:
-    if ai_strategy_decision_mode != 'TICKS_ONLY':
+def _get_system_prompt_indicators() -> str:
+    if AI_STRATEGY_DECISION_MODE != 'TICKS_ONLY':
         return "Indicators provided: rsi, atr, adx, ema_x (latest x minutes ema in chronological oldest-to-newest).\n"
     else:
         return ''

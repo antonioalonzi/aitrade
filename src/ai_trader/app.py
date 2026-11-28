@@ -81,7 +81,6 @@ def main():
 def load_trader_config() -> dict[str, list[str] | float | int | str]:
     trading_epics = os.environ["TRADING_EPICS"]
     leverage = float(os.getenv("LEVERAGE", 1.0))
-    ai_strategy_decision_mode = os.getenv("AI_STRATEGY_DECISION_MODE", 'TICKS_AND_INDICATORS')
     indicator_ema_fast = int(os.getenv("INDICATOR_EMA_FAST", '10'))
     indicator_ema_slow = int(os.getenv("INDICATOR_EMA_SLOW", '30'))
     indicator_ema_trend = int(os.getenv("INDICATOR_EMA_TREND", '90'))
@@ -91,7 +90,6 @@ def load_trader_config() -> dict[str, list[str] | float | int | str]:
     return {
         'epics': [e.strip() for e in trading_epics.split(",") if e.strip()],
         'leverage': leverage,
-        'ai_strategy_decision_mode': ai_strategy_decision_mode,
         'indicator_ema_fast': indicator_ema_fast,
         'indicator_ema_slow': indicator_ema_slow,
         'indicator_ema_trend': indicator_ema_trend,
