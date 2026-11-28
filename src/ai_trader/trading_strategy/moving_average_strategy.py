@@ -22,7 +22,6 @@ MIN_STOP_DISTANCE = 3.0
 TRAIL_START_ATR = 2.0
 TRAIL_PULLBACK_ATR = 1.25
 COOLDOWN_MINUTES = 25
-MAX_TRADES_PER_DAY = 3
 
 _PEAK_FAVORABLE_BY_TRADE: dict[str, float] = {}
 _LAST_CLOSE_BY_EPIC: dict[str, datetime] = {}
@@ -41,11 +40,6 @@ class MovingAverageOpenStrategy(OpenStrategy):
 
     def evaluate(self, now: datetime, epic: str) -> OpenPositionRecommendation:
         day_key = (epic, now.strftime("%Y-%m-%d"))
-        if _TRADES_TODAY_BY_EPIC.get(day_key, 0) >= MAX_TRADES_PER_DAY:
-            return OpenPositionRecommendation(
-                direction=TradeDirection.NONE,
-                reasoning=f"Daily trade cap ({MAX_TRADES_PER_DAY}) reached.",
-            )
 
         last_close = _LAST_CLOSE_BY_EPIC.get(epic)
         if last_close is not None and (now - last_close) < timedelta(minutes=COOLDOWN_MINUTES):
