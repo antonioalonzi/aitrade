@@ -11,16 +11,18 @@ FAST_PERIOD = 10
 MEDIUM_PERIOD = 30
 SLOW_PERIOD = 90
 SLOPE_LOOKBACK = 20
+FAST_SLOPE_LOOKBACK = 3
 ATR_PERIOD = 14
 
-# Stronger trend & entry filters to cut low-quality chop trades
-MIN_SLOPE_ATR = 1.0
-MIN_SPREAD_ATR = 0.4
-ATR_STOP_MULTIPLIER = 2.0
-MIN_STOP_DISTANCE = 4.0
-PROFIT_LOCK_TRIGGER_ATR = 3.0
-COOLDOWN_MINUTES = 30
-MAX_TRADES_PER_DAY = 4
+MIN_SLOPE_ATR = 1.1
+MIN_SPREAD_ATR = 0.35
+MAX_STRETCH_FROM_MED_ATR = 2.0
+ATR_STOP_MULTIPLIER = 1.25
+MIN_STOP_DISTANCE = 3.0
+TRAIL_START_ATR = 2.0
+TRAIL_PULLBACK_ATR = 1.25
+COOLDOWN_MINUTES = 25
+MAX_TRADES_PER_DAY = 3
 
 _PEAK_FAVORABLE_BY_TRADE: dict[str, float] = {}
 _LAST_CLOSE_BY_EPIC: dict[str, datetime] = {}
@@ -57,7 +59,8 @@ class MovingAverageOpenStrategy(OpenStrategy):
             return OpenPositionRecommendation(direction=TradeDirection.NONE, reasoning="No market data.")
 
         candles = trading_utils.avg_bid_offer(market_data)
-        if len(candles) < SLOW_PERIOD + SLOPE_LOOKBACK + 1:
+        min_history = max(SLOW_PERIOD + SLOPE_LOOKBACK, FAST_PERIOD + FAST_SLOPE_LOOKBACK) + 1
+        if len(candles) < min_history:
             return OpenPositionRecommendation(
                 direction=TradeDirection.NONE,
                 reasoning="Insufficient candle history.",
@@ -70,15 +73,18 @@ class MovingAverageOpenStrategy(OpenStrategy):
                 reasoning="EMA values unavailable.",
             )
 
-        fast = series[FAST_PERIOD][-1]
+        fast_ref = series[FAST_PERIOD][-1 - FAST_SLOPE_LOOKBACK]
+        fast_prev, fast = series[FAST_PERIOD][-2], series[FAST_PERIOD][-1]
         med = series[MEDIUM_PERIOD][-1]
         slow = series[SLOW_PERIOD][-1]
         slow_ref = series[SLOW_PERIOD][-1 - SLOPE_LOOKBACK]
 
+        open_price = _finite(candles["open"].iloc[-1]) if "open" in candles.columns else _finite(candles["close"].iloc[-2])
+        close_prev = _finite(candles["close"].iloc[-2])
         close = _finite(candles["close"].iloc[-1])
-        prev_high = _finite(candles["high"].iloc[-2]) if "high" in candles.columns else _finite(candles["close"].iloc[-2])
-        prev_low = _finite(candles["low"].iloc[-2]) if "low" in candles.columns else _finite(candles["close"].iloc[-2])
-        if close is None or prev_high is None or prev_low is None:
+        low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close
+        high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close
+        if close is None or close_prev is None or open_price is None or low is None or high is None:
             return OpenPositionRecommendation(
                 direction=TradeDirection.NONE,
                 reasoning="Candle prices unavailable.",
@@ -96,45 +102,57 @@ class MovingAverageOpenStrategy(OpenStrategy):
         has_spread = abs(fast - med) >= (atr * MIN_SPREAD_ATR)
         stop_distance = max(atr * ATR_STOP_MULTIPLIER, MIN_STOP_DISTANCE)
 
-        # Bullish: clear upward EMA 90 slope, stacked EMAs, pullback near fast/med, and breakout above prior high
+        # Bullish: EMA 90 rising, fast EMA turning/pushing up (not falling), stacked EMAs, pullback & bounce
+        fast_rising = fast > fast_prev and fast > fast_ref
+        pulled_back_long = low <= fast and close >= med
+        not_stretched_long = (close - med) <= (atr * MAX_STRETCH_FROM_MED_ATR)
+        bull_candle = close > open_price and close > close_prev
         if (
             slope_delta >= min_slope
+            and fast_rising
             and has_spread
             and fast > med > slow
-            and close > fast
-            and close > prev_high
+            and pulled_back_long
+            and not_stretched_long
+            and bull_candle
         ):
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenPositionRecommendation(
                 direction=TradeDirection.BUY,
                 stop_distance=stop_distance,
                 reasoning=(
-                    f"Long momentum continuation: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), "
-                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, broke prior high."
+                    f"Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
+                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback confirmed."
                 ),
             )
 
-        # Bearish: clear downward EMA 90 slope, stacked EMAs, pullback near fast/med, and breakdown below prior low
+        # Bearish: EMA 90 falling, fast EMA turning/pushing down (not rising), stacked EMAs, bounce & rejection
+        fast_falling = fast < fast_prev and fast < fast_ref
+        pulled_back_short = high >= fast and close <= med
+        not_stretched_short = (med - close) <= (atr * MAX_STRETCH_FROM_MED_ATR)
+        bear_candle = close < open_price and close < close_prev
         if (
             -slope_delta >= min_slope
+            and fast_falling
             and has_spread
             and fast < med < slow
-            and close < fast
-            and close < prev_low
+            and pulled_back_short
+            and not_stretched_short
+            and bear_candle
         ):
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenPositionRecommendation(
                 direction=TradeDirection.SELL,
                 stop_distance=stop_distance,
                 reasoning=(
-                    f"Short momentum continuation: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), "
-                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, broke prior low."
+                    f"Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
+                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce confirmed."
                 ),
             )
 
         return OpenPositionRecommendation(
             direction=TradeDirection.NONE,
-            reasoning="No high-conviction trend continuation setup.",
+            reasoning="No clean 3-EMA pullback setup.",
         )
 
 
@@ -178,7 +196,8 @@ class MovingAverageCloseStrategy(CloseStrategy):
             or open_position.get("openLevel")
         )
         atr = _latest_atr(candles) or MIN_STOP_DISTANCE
-        lock_threshold = atr * PROFIT_LOCK_TRIGGER_ATR
+        trail_start = atr * TRAIL_START_ATR
+        trail_giveback = atr * TRAIL_PULLBACK_ATR
 
         is_long = open_trade.direction in (TradeDirection.BUY, "BUY")
         is_short = open_trade.direction in (TradeDirection.SELL, "SELL")
@@ -188,13 +207,12 @@ class MovingAverageCloseStrategy(CloseStrategy):
                 favorable = max(0.0, close - entry_price)
                 peak = max(_PEAK_FAVORABLE_BY_TRADE.get(trade_key, 0.0), favorable)
                 _PEAK_FAVORABLE_BY_TRADE[trade_key] = peak
-                # Only lock profits after a meaningful move, using EMA 30 rather than noisy EMA 10
-                if peak >= lock_threshold and close < med:
+                if peak >= trail_start and (peak - favorable) >= trail_giveback:
                     _PEAK_FAVORABLE_BY_TRADE.pop(trade_key, None)
                     _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
                     return CloseDecision(
                         should_close=True,
-                        reasoning=f"Profit lock long: peak +{peak:.2f} >= {lock_threshold:.2f} and close < EMA {MEDIUM_PERIOD}.",
+                        reasoning=f"Trailing exit long: peak +{peak:.2f}, current +{favorable:.2f}.",
                     )
 
             if (
@@ -213,12 +231,12 @@ class MovingAverageCloseStrategy(CloseStrategy):
                 favorable = max(0.0, entry_price - close)
                 peak = max(_PEAK_FAVORABLE_BY_TRADE.get(trade_key, 0.0), favorable)
                 _PEAK_FAVORABLE_BY_TRADE[trade_key] = peak
-                if peak >= lock_threshold and close > med:
+                if peak >= trail_start and (peak - favorable) >= trail_giveback:
                     _PEAK_FAVORABLE_BY_TRADE.pop(trade_key, None)
                     _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
                     return CloseDecision(
                         should_close=True,
-                        reasoning=f"Profit lock short: peak +{peak:.2f} >= {lock_threshold:.2f} and close > EMA {MEDIUM_PERIOD}.",
+                        reasoning=f"Trailing exit short: peak +{peak:.2f}, current +{favorable:.2f}.",
                     )
 
             if (

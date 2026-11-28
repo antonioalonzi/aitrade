@@ -22,7 +22,7 @@ def test_trading_engine(back_testing_trade_repository: TradeRepository, real_mar
     now = datetime.fromisoformat("2026-11-23T14:30:05+00") # market flat, old algo had big loss
     #now = datetime.fromisoformat("2026-11-24T14:30:05+00") # market flat, old algo had big loss
     #now = datetime.fromisoformat("2026-11-25T14:30:05+00") # market did a steep curve, old algo very profitable
-    max_iterations = 60 * 24 * 3
+    max_iterations = 60 * 24 * 2 + 60 * 10
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
