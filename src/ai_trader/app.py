@@ -81,18 +81,12 @@ def main():
 def load_trader_config() -> dict[str, list[str] | float | int | str]:
     trading_epics = os.environ["TRADING_EPICS"]
     leverage = float(os.getenv("LEVERAGE", 1.0))
-    indicator_ema_fast = int(os.getenv("INDICATOR_EMA_FAST", '10'))
-    indicator_ema_slow = int(os.getenv("INDICATOR_EMA_SLOW", '30'))
-    indicator_ema_trend = int(os.getenv("INDICATOR_EMA_TREND", '90'))
     evaluate_enter_the_market_interval_in_minutes = int(os.getenv('EVALUATE_ENTER_THE_MARKET_INTERVAL_IN_MINUTES', 1))
     evaluate_exit_the_market_interval_in_minutes = int(os.getenv('EVALUATE_EXIT_THE_MARKET_INTERVAL_IN_MINUTES', 1))
     trade_minimum_length_in_minutes = int(os.getenv('TRADE_MINIMUM_LENGTH_IN_MINUTES', 4))
     return {
         'epics': [e.strip() for e in trading_epics.split(",") if e.strip()],
         'leverage': leverage,
-        'indicator_ema_fast': indicator_ema_fast,
-        'indicator_ema_slow': indicator_ema_slow,
-        'indicator_ema_trend': indicator_ema_trend,
         'evaluate_enter_the_market_interval_in_minutes': evaluate_enter_the_market_interval_in_minutes,
         'evaluate_exit_the_market_interval_in_minutes': evaluate_exit_the_market_interval_in_minutes,
         'trade_minimum_length_in_minutes': trade_minimum_length_in_minutes,

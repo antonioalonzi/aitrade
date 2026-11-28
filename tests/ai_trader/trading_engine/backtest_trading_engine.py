@@ -31,9 +31,6 @@ def test_trading_engine(back_testing_trade_repository: TradeRepository, real_mar
     trader_config = {
         'epics': [epic],
         'leverage': 1.2,
-        'indicator_ema_fast': 10,
-        'indicator_ema_slow': 30,
-        'indicator_ema_trend': 120,
         'evaluate_enter_the_market_interval_in_minutes': 1,
         'evaluate_exit_the_market_interval_in_minutes': 1,
         'trade_minimum_length_in_minutes': 4,

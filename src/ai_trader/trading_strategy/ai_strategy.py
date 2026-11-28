@@ -11,6 +11,9 @@ from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy
 from ai_trader.trading_utils import trading_indicators, trading_utils
 
 AI_STRATEGY_DECISION_MODE='INDICATORS_ONLY' # INDICATORS_ONLY, TICKS_ONLY, TICKS_AND_INDICATORS
+INDICATOR_EMA_FAST=10
+INDICATOR_EMA_SLOW=30
+INDICATOR_EMA_TREND=90
 
 
 class AiOpenStrategy(OpenStrategy):
@@ -99,9 +102,9 @@ def calculate_indicators(market_data: pd.DataFrame, config: dict) -> str | None:
             "adx": trading_indicators.adx(avg_epic_data, 14, 1)[0],
             "rsi": trading_indicators.rsi(avg_epic_data, 14, 1)[0],
             "emas": [
-                ema_data_to_string("fast", config['indicator_ema_fast'], avg_epic_data),
-                ema_data_to_string("slow", config['indicator_ema_slow'], avg_epic_data),
-                ema_data_to_string("trend", config['indicator_ema_trend'], avg_epic_data)
+                ema_data_to_string("fast", INDICATOR_EMA_FAST, avg_epic_data),
+                ema_data_to_string("slow", INDICATOR_EMA_SLOW, avg_epic_data),
+                ema_data_to_string("trend", INDICATOR_EMA_TREND, avg_epic_data)
             ],
         }
         return json.dumps(indicators)
