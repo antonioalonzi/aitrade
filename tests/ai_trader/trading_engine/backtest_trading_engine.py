@@ -11,7 +11,7 @@ from ai_trader.trade.trade_repository import TradeRepository
 from ai_trader.trader.trader import Trader
 from ai_trader.trading_strategy.ai_strategy import AiOpenStrategy, AiCloseStrategy
 from ai_trader.trading_strategy.indicator_strategy import IndicatorOpenStrategy, IndicatorCloseStrategy
-from ai_trader.trading_strategy.moving_average_strategy import MovingAverageOpenStrategy, MovingAverageCloseStrategy
+from ai_trader.trading_strategy.ema_momentum_pullback_strategy import EmaMomentumPullbackOpenStrategy, EmaMomentumPullbackCloseStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +47,8 @@ def test_trading_engine(back_testing_trade_repository: TradeRepository, real_mar
     # open_strategy_bean = IndicatorOpenStrategy(real_market_data_repository, trader_config)
     # close_strategy_bean = IndicatorCloseStrategy(real_market_data_repository, trader_config)
 
-    open_strategy_bean = MovingAverageOpenStrategy(real_market_data_repository, trader_config)
-    close_strategy_bean = MovingAverageCloseStrategy(real_market_data_repository, trader_config)
+    open_strategy_bean = EmaMomentumPullbackOpenStrategy(real_market_data_repository, trader_config)
+    close_strategy_bean = EmaMomentumPullbackCloseStrategy(real_market_data_repository, trader_config)
 
     trader = Trader(open_strategy_bean, close_strategy_bean, ig_trading_client, back_testing_trade_repository, real_market_data_repository, trader_config)
     trader.backtest_datetime = now

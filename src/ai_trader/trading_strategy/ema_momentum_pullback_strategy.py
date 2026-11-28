@@ -28,7 +28,7 @@ _LAST_CLOSE_BY_EPIC: dict[str, datetime] = {}
 _TRADES_TODAY_BY_EPIC: dict[tuple[str, str], int] = {}
 
 
-class MovingAverageOpenStrategy(OpenStrategy):
+class EmaMomentumPullbackOpenStrategy(OpenStrategy):
     def __init__(
             self,
             market_data_repository: MarketDataRepository,
@@ -150,7 +150,7 @@ class MovingAverageOpenStrategy(OpenStrategy):
         )
 
 
-class MovingAverageCloseStrategy(CloseStrategy):
+class EmaMomentumPullbackCloseStrategy(CloseStrategy):
     def __init__(
             self,
             market_data_repository: MarketDataRepository,
