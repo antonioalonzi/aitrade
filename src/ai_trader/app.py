@@ -113,7 +113,7 @@ def _build_open_ai_client(open_strategy: str, close_strategy: str) -> OpenAIClie
 def _build_open_strategy_bean(market_data_repository_bean: MarketDataRepository, open_ai_client_bean: OpenAIClient | None, open_strategy: str, trader_config: dict[str, list[str] | float | int | str]) -> OpenStrategy:
     if open_strategy == 'AiOpenStrategy' and open_ai_client_bean:
         return AiOpenStrategy(open_ai_client_bean, market_data_repository_bean, trader_config)
-    elif open_strategy == 'MovingAverageOpenStrategy':
+    elif open_strategy == 'EmaMomentumPullbackOpenStrategy':
         return EmaMomentumPullbackOpenStrategy(market_data_repository_bean, trader_config)
 
     raise ValueError(f"open_strategy {open_strategy} not supported!")
@@ -122,7 +122,7 @@ def _build_open_strategy_bean(market_data_repository_bean: MarketDataRepository,
 def _build_close_strategy_bean(close_strategy: str, market_data_repository_bean: MarketDataRepository, open_ai_client_bean: OpenAIClient | None, trader_config: dict[str, list[str] | float | int | str]) -> CloseStrategy:
     if close_strategy == 'AiCloseStrategy' and open_ai_client_bean:
         return AiCloseStrategy(open_ai_client_bean, market_data_repository_bean, trader_config)
-    elif close_strategy == 'MovingAverageCloseStrategy':
+    elif close_strategy == 'EmaMomentumPullbackCloseStrategy':
         return EmaMomentumPullbackCloseStrategy(market_data_repository_bean, trader_config)
 
     raise ValueError(f"close_strategy {close_strategy} not supported!")
