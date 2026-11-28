@@ -45,27 +45,13 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         if last_close is not None and (now - last_close) < timedelta(minutes=COOLDOWN_MINUTES):
             return OpenPositionRecommendation(
                 direction=TradeDirection.NONE,
-                reasoning="Cooldown active after recent trade.",
+                reasoning=f"Cooldown active after recent trade [last_close={last_close}].",
             )
 
         market_data = self.market_data_repository.get_latest_market_data(epic, 1, now)
-        if market_data.empty:
-            return OpenPositionRecommendation(direction=TradeDirection.NONE, reasoning="No market data.")
 
         candles = trading_utils.avg_bid_offer(market_data)
-        min_history = max(SLOW_PERIOD + SLOPE_LOOKBACK, FAST_PERIOD + FAST_SLOPE_LOOKBACK) + 1
-        if len(candles) < min_history:
-            return OpenPositionRecommendation(
-                direction=TradeDirection.NONE,
-                reasoning="Insufficient candle history.",
-            )
-
         series = _ema_series(candles)
-        if series is None:
-            return OpenPositionRecommendation(
-                direction=TradeDirection.NONE,
-                reasoning="EMA values unavailable.",
-            )
 
         fast_ref = series[FAST_PERIOD][-1 - FAST_SLOPE_LOOKBACK]
         fast_prev, fast = series[FAST_PERIOD][-2], series[FAST_PERIOD][-1]
@@ -78,19 +64,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         close = _finite(candles["close"].iloc[-1])
         low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close
         high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close
-        if close is None or close_prev is None or open_price is None or low is None or high is None:
-            return OpenPositionRecommendation(
-                direction=TradeDirection.NONE,
-                reasoning="Candle prices unavailable.",
-            )
-
         atr = _latest_atr(candles)
-        if atr is None or atr <= 0:
-            return OpenPositionRecommendation(
-                direction=TradeDirection.NONE,
-                reasoning="ATR unavailable.",
-            )
-
         slope_delta = slow - slow_ref
         min_slope = atr * MIN_SLOPE_ATR
         has_spread = abs(fast - med) >= (atr * MIN_SPREAD_ATR)
@@ -168,15 +142,10 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
             open_trade: Trade
     ) -> CloseDecision:
         market_data = self.market_data_repository.get_latest_market_data(open_trade.epic, 1, now)
-        if market_data.empty:
-            return CloseDecision(should_close=False, reasoning="No market data.")
-
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
         close = _finite(candles["close"].iloc[-1])
         previous_close = _finite(candles["close"].iloc[-2]) if len(candles) > 1 else None
-        if series is None or close is None or previous_close is None:
-            return CloseDecision(should_close=False, reasoning="EMA values unavailable.")
 
         fast_prev, fast = series[FAST_PERIOD][-2], series[FAST_PERIOD][-1]
         med_prev, med = series[MEDIUM_PERIOD][-2], series[MEDIUM_PERIOD][-1]
