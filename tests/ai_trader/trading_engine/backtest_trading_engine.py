@@ -10,7 +10,6 @@ from ai_trader.openai.openai_client import OpenAIClient
 from ai_trader.trade.trade_repository import TradeRepository
 from ai_trader.trader.trader import Trader
 from ai_trader.trading_strategy.ai_strategy import AiOpenStrategy, AiCloseStrategy
-from ai_trader.trading_strategy.indicator_strategy import IndicatorOpenStrategy, IndicatorCloseStrategy
 from ai_trader.trading_strategy.ema_momentum_pullback_strategy import EmaMomentumPullbackOpenStrategy, EmaMomentumPullbackCloseStrategy
 
 logger = logging.getLogger(__name__)
@@ -19,10 +18,10 @@ logger = logging.getLogger(__name__)
 def test_trading_engine(back_testing_trade_repository: TradeRepository, real_market_data_repository: MarketDataRepository):
     # given
     epic = "IX.D.SPTRD.DAILY.IP"
-    now = datetime.fromisoformat("2026-11-01T08:00:05+00") # market flat, old algo had big loss
+    now = datetime.fromisoformat("2026-11-23T08:00:05+00") # market flat, old algo had big loss
     #now = datetime.fromisoformat("2026-11-24T14:30:05+00") # market flat, old algo had big loss
     #now = datetime.fromisoformat("2026-11-25T14:30:05+00") # market did a steep curve, old algo very profitable
-    max_iterations = 60 * 24 * 25
+    max_iterations = 60 * 24
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
