@@ -157,7 +157,7 @@ class Trader:
         balance = self.ig_trading_client.fetch_account_balance()
         logger.info(f"Available Balance is: {balance}")
 
-        current_price = (market_data.iloc[0]['bid_close'] + market_data.iloc[0]['ask_close']) / 2
+        current_price = (market_data.iloc[-1]['bid_close'] + market_data.iloc[-1]['ask_close']) / 2
         stop_distance = (
             recommendation.stop_distance
             if recommendation.stop_distance is not None
