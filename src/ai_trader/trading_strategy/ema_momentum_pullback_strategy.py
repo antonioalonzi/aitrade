@@ -11,19 +11,21 @@ from ai_trader.trading_utils import trading_indicators, trading_utils
 FAST_PERIOD = 10
 MEDIUM_PERIOD = 30
 SLOW_PERIOD = 90
-SLOPE_LOOKBACK = 20       # Bars back to measure slow EMA trend displacement
-FAST_SLOPE_LOOKBACK = 3   # Bars back to confirm fast EMA momentum direction
+SLOPE_LOOKBACK = 20        # Bars back to measure slow EMA trend displacement
+FAST_SLOPE_LOOKBACK = 3    # Bars back to confirm fast EMA momentum direction
+PULLBACK_LOOKBACK = 3      # Recent bars allowed for the pullback touch into EMA 10/30
 ATR_PERIOD = 14
 
 # --- Entry thresholds (normalized by ATR) & risk/exit parameters ---
-MIN_SLOPE_ATR = 1.1             # Minimum 20-bar slow EMA move in ATR units
-MIN_SPREAD_ATR = 0.35           # Minimum separation between fast and medium EMAs
-MAX_STRETCH_FROM_MED_ATR = 2.0  # Guards against chasing price overextended from EMA 30
-ATR_STOP_MULTIPLIER = 1.25
-MIN_STOP_DISTANCE = 3.0         # Floor stop distance in index points
-TRAIL_START_ATR = 2.0           # Favorable move (in ATR) required before trailing activates
-TRAIL_PULLBACK_ATR = 1.25       # Max giveback from peak favorable excursion before trailing exit
-COOLDOWN_MINUTES = 15           # Minimum gap after a closed trade on the same epic
+MIN_SLOPE_ATR = 1.1              # Minimum 20-bar slow EMA move in ATR units
+MIN_SPREAD_ATR = 0.35            # Minimum separation between fast and medium EMAs
+MAX_STRETCH_FROM_MED_ATR = 1.5   # Avoid entering far away from EMA 30 after move already ran
+ATR_STOP_MULTIPLIER = 2.0        # Wide enough to sit outside normal EMA 30 bounce noise
+MIN_STOP_DISTANCE = 5.0          # Floor stop distance in index points
+SLOW_EMA_STOP_BUFFER_ATR = 0.5   # Buffer beyond EMA 90 so stop isn't parked right on resistance/support
+TRAIL_START_ATR = 2.0            # Favorable move (in ATR) required before trailing activates
+TRAIL_PULLBACK_ATR = 1.25        # Max giveback from peak favorable excursion before trailing exit
+COOLDOWN_MINUTES = 15            # Minimum gap after a closed trade on the same epic
 
 # --- Module-level runtime state (single active trade model) ---
 _ACTIVE_STOP_DISTANCE: float | None = None
@@ -33,7 +35,7 @@ _TRADES_TODAY_BY_EPIC: dict[tuple[str, str], int] = {}
 
 
 class EmaMomentumPullbackOpenStrategy(OpenStrategy):
-    """Enters trend-aligned pullback bounces using 10/30/90 EMAs scaled by ATR."""
+    """Enters trend-aligned pullback rejections using 10/30/90 EMAs scaled by ATR."""
 
     def __init__(
             self,
@@ -61,7 +63,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         market_data = self.market_data_repository.get_latest_market_data(epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
-        if series is None:
+        if series is None or len(candles) < PULLBACK_LOOKBACK + 2:
             return OpenPositionRecommendation(
                 direction=TradeDirection.NONE,
                 reasoning="Insufficient candle/EMA data.",
@@ -85,73 +87,100 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                 reasoning="Missing OHLC or ATR data.",
             )
 
+        # Recent pullback window (last N completed/current bars) to verify price actually
+        # tested the EMA 10/30 value zone before rejecting back in trend direction.
+        recent_lows = [_finite(v) for v in candles["low"].iloc[-PULLBACK_LOOKBACK:]] if "low" in candles.columns else [close]
+        recent_highs = [_finite(v) for v in candles["high"].iloc[-PULLBACK_LOOKBACK:]] if "high" in candles.columns else [close]
+        if any(v is None for v in recent_lows) or any(v is None for v in recent_highs):
+            return OpenPositionRecommendation(
+                direction=TradeDirection.NONE,
+                reasoning="Missing recent high/low window data.",
+            )
+
         slope_delta = slow - slow_ref
         min_slope = atr * MIN_SLOPE_ATR
         has_spread = abs(fast - med) >= (atr * MIN_SPREAD_ATR)
-        stop_distance = max(atr * ATR_STOP_MULTIPLIER, MIN_STOP_DISTANCE)
 
-        # Bullish entry: uptrending slow EMA, rising fast EMA, stacked EMAs, pullback to fast EMA
-        # holding >= medium EMA, not over-stretched above medium EMA, and bullish close.
+        # Bullish entry: uptrending slow EMA, rising fast EMA, stacked EMAs, genuine pullback
+        # into EMA 10/30 zone over the last few bars, followed by a bullish rejection close
+        # back above EMA 10 (not chasing an already extended candle).
         fast_rising = fast > fast_prev and fast > fast_ref
-        pulled_back_long = low <= fast and close >= med
+        touched_pullback_zone_long = min(recent_lows) <= fast and min(recent_lows) >= (slow - atr * 0.25)
+        rejected_upward = close >= fast and close > open_price and close > close_prev
         not_stretched_long = (close - med) <= (atr * MAX_STRETCH_FROM_MED_ATR)
-        bull_candle = close > open_price and close > close_prev
         if (
             slope_delta >= min_slope
             and fast_rising
             and has_spread
             and fast > med > slow
-            and pulled_back_long
+            and touched_pullback_zone_long
+            and rejected_upward
             and not_stretched_long
-            and bull_candle
         ):
-            _ACTIVE_STOP_DISTANCE = stop_distance
+            # Place stop beyond the recent pullback swing low and clear of EMA 90 structure.
+            structural_stop = max(
+                close - min(recent_lows) + (atr * 0.5),
+                close - slow + (atr * SLOW_EMA_STOP_BUFFER_ATR),
+                atr * ATR_STOP_MULTIPLIER,
+                MIN_STOP_DISTANCE,
+            )
+            _ACTIVE_STOP_DISTANCE = structural_stop
             _ACTIVE_PEAK_FAVORABLE = 0.0
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenPositionRecommendation(
                 direction=TradeDirection.BUY,
+                stop_distance=round(structural_stop, 2),
                 reasoning=(
                     f"Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
-                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback confirmed "
-                    f"(internal stop={stop_distance:.2f})."
+                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback rejected above EMA {FAST_PERIOD} "
+                    f"(stop={structural_stop:.2f})."
                 ),
             )
 
-        # Bearish entry: mirror conditions for downtrending slow EMA, falling fast EMA,
-        # stacked bearish EMAs, bounce into fast EMA rejecting <= medium EMA, and bearish close.
+        # Bearish entry: downtrending slow EMA, falling fast EMA, stacked bearish EMAs,
+        # genuine bounce into EMA 10/30 zone over the last few bars, followed by a bearish
+        # rejection close back below EMA 10 (instead of shorting the bottom of a drop).
         fast_falling = fast < fast_prev and fast < fast_ref
-        pulled_back_short = high >= fast and close <= med
+        touched_pullback_zone_short = max(recent_highs) >= fast and max(recent_highs) <= (slow + atr * 0.25)
+        rejected_downward = close <= fast and close < open_price and close < close_prev
         not_stretched_short = (med - close) <= (atr * MAX_STRETCH_FROM_MED_ATR)
-        bear_candle = close < open_price and close < close_prev
         if (
             -slope_delta >= min_slope
             and fast_falling
             and has_spread
             and fast < med < slow
-            and pulled_back_short
+            and touched_pullback_zone_short
+            and rejected_downward
             and not_stretched_short
-            and bear_candle
         ):
-            _ACTIVE_STOP_DISTANCE = stop_distance
+            # Place stop beyond the recent bounce swing high and clear of EMA 90 resistance.
+            structural_stop = max(
+                max(recent_highs) - close + (atr * 0.5),
+                slow - close + (atr * SLOW_EMA_STOP_BUFFER_ATR),
+                atr * ATR_STOP_MULTIPLIER,
+                MIN_STOP_DISTANCE,
+            )
+            _ACTIVE_STOP_DISTANCE = structural_stop
             _ACTIVE_PEAK_FAVORABLE = 0.0
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenPositionRecommendation(
                 direction=TradeDirection.SELL,
+                stop_distance=round(structural_stop, 2),
                 reasoning=(
                     f"Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
-                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce confirmed "
-                    f"(internal stop={stop_distance:.2f})."
+                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce rejected below EMA {FAST_PERIOD} "
+                    f"(stop={structural_stop:.2f})."
                 ),
             )
 
         return OpenPositionRecommendation(
             direction=TradeDirection.NONE,
-            reasoning="No clean 3-EMA pullback setup.",
+            reasoning="No clean 3-EMA pullback rejection setup.",
         )
 
 
 class EmaMomentumPullbackCloseStrategy(CloseStrategy):
-    """Exits open positions on internal stop_distance, ATR trailing giveback, or EMA breaks."""
+    """Exits open positions on internal stop_distance, ATR trailing giveback, or EMA structure breaks."""
 
     def __init__(
             self,
@@ -184,12 +213,13 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         if close is None:
             return CloseDecision(should_close=False, reasoning="Missing close price.")
 
-        fast_prev, fast = series[FAST_PERIOD][-2], series[FAST_PERIOD][-1]
-        med_prev, med = series[MEDIUM_PERIOD][-2], series[MEDIUM_PERIOD][-1]
+        fast = series[FAST_PERIOD][-1]
+        med = series[MEDIUM_PERIOD][-1]
         slow_prev, slow = series[SLOW_PERIOD][-2], series[SLOW_PERIOD][-1]
 
         entry_price = _finite(
-            getattr(open_trade, "open_level", None)
+            getattr(open_trade, "open_price", None)
+            or getattr(open_trade, "open_level", None)
             or getattr(open_trade, "entry_price", None)
             or open_position.get("level")
             or open_position.get("openLevel")
@@ -233,9 +263,10 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                         reasoning=f"Trailing exit long: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
                     )
 
-            # 3. Structural exit.
+            # 3. Structural exit: either 10 EMA is below 30 EMA while price closes below 30 EMA
+            # (state-based, not requiring single-bar cross coincidence), or price breaks below 90 EMA.
             if (
-                (fast_prev >= med_prev and fast < med and close < med)
+                (fast < med and close < med)
                 or (
                     previous_close is not None
                     and slow_prev is not None
@@ -277,9 +308,10 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                         reasoning=f"Trailing exit short: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
                     )
 
-            # 3. Structural exit.
+            # 3. Structural exit: either 10 EMA is above 30 EMA while price closes above 30 EMA
+            # (state-based, not requiring single-bar cross coincidence), or price breaks above 90 EMA.
             if (
-                (fast_prev <= med_prev and fast > med and close > med)
+                (fast > med and close > med)
                 or (
                     previous_close is not None
                     and slow_prev is not None
