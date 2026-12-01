@@ -51,7 +51,8 @@ class Trader:
 
             logger.info(f"Evaluating exit for open position: {open_position['dealId']}, {open_position['epic']}")
 
-            tradable_epics = self._get_tradable_epics('close')
+            last_ticks = self.market_data_repository.get_last_ticks(self.config['epics'])
+            tradable_epics = self._get_tradable_epics('close', last_ticks)
 
             if open_position['epic'] in tradable_epics:
                 open_trade = self.trade_repository.get_trade_by_id(open_position['dealId'])
@@ -76,7 +77,8 @@ class Trader:
 
             logger.info(f"Evaluating entering the market for epics: {self.config['epics']}")
 
-            tradable_epics = self._get_tradable_epics('open')
+            last_ticks = self.market_data_repository.get_last_ticks(self.config['epics'])
+            tradable_epics = self._get_tradable_epics('open', last_ticks)
             trading_recommendations = []
 
             for epic in tradable_epics:
@@ -89,7 +91,8 @@ class Trader:
                 selected_recommendation = random.choice(trading_recommendations)
                 self._enter_the_market(
                     selected_recommendation['epic'],
-                    selected_recommendation['recommendation']
+                    selected_recommendation['recommendation'],
+                    last_ticks
                 )
 
 
@@ -105,9 +108,8 @@ class Trader:
 
         return True
 
-    def _get_tradable_epics(self, trade_type: str) -> list:
+    def _get_tradable_epics(self, trade_type: str, last_ticks) -> list:
         oldest_allowed_time = self._now() - timedelta(minutes=5)
-        last_ticks = self.market_data_repository.get_last_ticks(self.config['epics'])
         tradable_epics = []
 
         for epic in self.config['epics']:
@@ -148,21 +150,13 @@ class Trader:
             return open_later_epics
 
 
-    def _enter_the_market(self, epic: str, recommendation: OpenPositionRecommendation):
-        market_data = self.market_data_repository.get_latest_market_data(epic, 1, self._now())
-        if market_data.empty:
-            logger.warning(f"No market data available for epic={epic}. Exiting early.")
-            return
-
+    def _enter_the_market(self, epic: str, recommendation: OpenPositionRecommendation, last_ticks):
         balance = self.ig_trading_client.fetch_account_balance()
         logger.info(f"Available Balance is: {balance}")
 
-        current_price = (market_data.iloc[-1]['bid_close'] + market_data.iloc[-1]['ask_close']) / 2
-        stop_distance = (
-            recommendation.stop_distance
-            if recommendation.stop_distance is not None
-            else current_price * 0.05
-        )
+        epic_row = last_ticks[last_ticks['epic'].astype(str) == epic]
+        current_price = (epic_row.iloc[0]['bid_close'] + epic_row.iloc[0]['ask_close']) / 2
+        stop_distance = current_price * 0.05
         limit_distance = current_price * 0.10
         size = round((balance * self.config['leverage']) / current_price, 2)
         amount = current_price * size

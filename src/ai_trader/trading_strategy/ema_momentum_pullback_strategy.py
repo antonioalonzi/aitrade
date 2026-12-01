@@ -25,8 +25,9 @@ TRAIL_START_ATR = 2.0           # Favorable move (in ATR) required before traili
 TRAIL_PULLBACK_ATR = 1.25       # Max giveback from peak favorable excursion before trailing exit
 COOLDOWN_MINUTES = 15           # Minimum gap after a closed trade on the same epic
 
-# --- Module-level runtime state across evaluations ---
-_PEAK_FAVORABLE_BY_TRADE: dict[str, float] = {}
+# --- Module-level runtime state (single active trade model) ---
+_ACTIVE_STOP_DISTANCE: float | None = None
+_ACTIVE_PEAK_FAVORABLE: float = 0.0
 _LAST_CLOSE_BY_EPIC: dict[str, datetime] = {}
 _TRADES_TODAY_BY_EPIC: dict[tuple[str, str], int] = {}
 
@@ -44,6 +45,8 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         self.backtest_datetime = None
 
     def evaluate(self, now: datetime, epic: str) -> OpenPositionRecommendation:
+        global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
+
         day_key = (epic, now.strftime("%Y-%m-%d"))
 
         # Enforce post-exit cooldown per epic to reduce rapid back-to-back whipsaws.
@@ -58,6 +61,11 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         market_data = self.market_data_repository.get_latest_market_data(epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
+        if series is None:
+            return OpenPositionRecommendation(
+                direction=TradeDirection.NONE,
+                reasoning="Insufficient candle/EMA data.",
+            )
 
         fast_ref = series[FAST_PERIOD][-1 - FAST_SLOPE_LOOKBACK]
         fast_prev, fast = series[FAST_PERIOD][-2], series[FAST_PERIOD][-1]
@@ -71,6 +79,11 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close
         high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close
         atr = _latest_atr(candles)
+        if None in (open_price, close_prev, close, low, high, atr):
+            return OpenPositionRecommendation(
+                direction=TradeDirection.NONE,
+                reasoning="Missing OHLC or ATR data.",
+            )
 
         slope_delta = slow - slow_ref
         min_slope = atr * MIN_SLOPE_ATR
@@ -92,13 +105,15 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             and not_stretched_long
             and bull_candle
         ):
+            _ACTIVE_STOP_DISTANCE = stop_distance
+            _ACTIVE_PEAK_FAVORABLE = 0.0
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenPositionRecommendation(
                 direction=TradeDirection.BUY,
-                stop_distance=stop_distance,
                 reasoning=(
                     f"Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
-                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback confirmed."
+                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback confirmed "
+                    f"(internal stop={stop_distance:.2f})."
                 ),
             )
 
@@ -117,13 +132,15 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             and not_stretched_short
             and bear_candle
         ):
+            _ACTIVE_STOP_DISTANCE = stop_distance
+            _ACTIVE_PEAK_FAVORABLE = 0.0
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenPositionRecommendation(
                 direction=TradeDirection.SELL,
-                stop_distance=stop_distance,
                 reasoning=(
                     f"Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
-                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce confirmed."
+                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce confirmed "
+                    f"(internal stop={stop_distance:.2f})."
                 ),
             )
 
@@ -134,7 +151,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
 
 
 class EmaMomentumPullbackCloseStrategy(CloseStrategy):
-    """Exits open positions on ATR trailing giveback or medium/slow EMA trend-structure breaks."""
+    """Exits open positions on internal stop_distance, ATR trailing giveback, or EMA breaks."""
 
     def __init__(
             self,
@@ -152,18 +169,25 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
             open_position: dict,
             open_trade: Trade
     ) -> CloseDecision:
+        global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
+
         market_data = self.market_data_repository.get_latest_market_data(open_trade.epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
+        if series is None:
+            return CloseDecision(should_close=False, reasoning="Insufficient candle/EMA data.")
+
         close = _finite(candles["close"].iloc[-1])
         previous_close = _finite(candles["close"].iloc[-2]) if len(candles) > 1 else None
+        low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close
+        high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close
+        if close is None:
+            return CloseDecision(should_close=False, reasoning="Missing close price.")
 
         fast_prev, fast = series[FAST_PERIOD][-2], series[FAST_PERIOD][-1]
         med_prev, med = series[MEDIUM_PERIOD][-2], series[MEDIUM_PERIOD][-1]
         slow_prev, slow = series[SLOW_PERIOD][-2], series[SLOW_PERIOD][-1]
 
-        trade_key = _trade_key(open_trade, open_position)
-        # Support multiple field names across Trade objects and broker/backtest position dicts.
         entry_price = _finite(
             getattr(open_trade, "open_level", None)
             or getattr(open_trade, "entry_price", None)
@@ -171,6 +195,11 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
             or open_position.get("openLevel")
         )
         atr = _latest_atr(candles) or MIN_STOP_DISTANCE
+        stop_distance = (
+            _ACTIVE_STOP_DISTANCE
+            if _ACTIVE_STOP_DISTANCE is not None and _ACTIVE_STOP_DISTANCE > 0
+            else max(atr * ATR_STOP_MULTIPLIER, MIN_STOP_DISTANCE)
+        )
         trail_start = atr * TRAIL_START_ATR
         trail_giveback = atr * TRAIL_PULLBACK_ATR
 
@@ -178,27 +207,43 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         is_short = open_trade.direction in (TradeDirection.SELL, "SELL")
 
         if is_long:
-            # Track peak favorable excursion and exit if price pulls back by `trail_giveback`
-            # once the trade has reached `trail_start`.
+            # 1. Internal hard stop-loss check (using intrabar low if available, else close).
+            worst_price = low if low is not None else close
+            if entry_price is not None and (entry_price - worst_price) >= stop_distance:
+                _clear_active_trade_state()
+                _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
+                return CloseDecision(
+                    should_close=True,
+                    reasoning=(
+                        f"Stop-loss exit long: adverse move {(entry_price - worst_price):.2f} "
+                        f">= stop_distance {stop_distance:.2f}."
+                    ),
+                )
+
+            # 2. Trailing-profit ratchet.
             if entry_price is not None:
                 favorable = max(0.0, close - entry_price)
-                peak = max(_PEAK_FAVORABLE_BY_TRADE.get(trade_key, 0.0), favorable)
-                _PEAK_FAVORABLE_BY_TRADE[trade_key] = peak
-                if peak >= trail_start and (peak - favorable) >= trail_giveback:
-                    _PEAK_FAVORABLE_BY_TRADE.pop(trade_key, None)
+                _ACTIVE_PEAK_FAVORABLE = max(_ACTIVE_PEAK_FAVORABLE, favorable)
+                if _ACTIVE_PEAK_FAVORABLE >= trail_start and (_ACTIVE_PEAK_FAVORABLE - favorable) >= trail_giveback:
+                    peak_snapshot = _ACTIVE_PEAK_FAVORABLE
+                    _clear_active_trade_state()
                     _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
                     return CloseDecision(
                         should_close=True,
-                        reasoning=f"Trailing exit long: peak +{peak:.2f}, current +{favorable:.2f}.",
+                        reasoning=f"Trailing exit long: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
                     )
 
-            # Structural exit: fast EMA crosses below medium EMA with close below medium,
-            # or price closes below slow EMA after previously closing at/above it.
+            # 3. Structural exit.
             if (
                 (fast_prev >= med_prev and fast < med and close < med)
-                or (previous_close >= slow_prev and close < slow)
+                or (
+                    previous_close is not None
+                    and slow_prev is not None
+                    and previous_close >= slow_prev
+                    and close < slow
+                )
             ):
-                _PEAK_FAVORABLE_BY_TRADE.pop(trade_key, None)
+                _clear_active_trade_state()
                 _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
                 return CloseDecision(
                     should_close=True,
@@ -206,26 +251,43 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                 )
 
         if is_short:
-            # Mirror trailing-profit ratchet for short positions.
+            # 1. Internal hard stop-loss check (using intrabar high if available, else close).
+            worst_price = high if high is not None else close
+            if entry_price is not None and (worst_price - entry_price) >= stop_distance:
+                _clear_active_trade_state()
+                _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
+                return CloseDecision(
+                    should_close=True,
+                    reasoning=(
+                        f"Stop-loss exit short: adverse move {(worst_price - entry_price):.2f} "
+                        f">= stop_distance {stop_distance:.2f}."
+                    ),
+                )
+
+            # 2. Trailing-profit ratchet.
             if entry_price is not None:
                 favorable = max(0.0, entry_price - close)
-                peak = max(_PEAK_FAVORABLE_BY_TRADE.get(trade_key, 0.0), favorable)
-                _PEAK_FAVORABLE_BY_TRADE[trade_key] = peak
-                if peak >= trail_start and (peak - favorable) >= trail_giveback:
-                    _PEAK_FAVORABLE_BY_TRADE.pop(trade_key, None)
+                _ACTIVE_PEAK_FAVORABLE = max(_ACTIVE_PEAK_FAVORABLE, favorable)
+                if _ACTIVE_PEAK_FAVORABLE >= trail_start and (_ACTIVE_PEAK_FAVORABLE - favorable) >= trail_giveback:
+                    peak_snapshot = _ACTIVE_PEAK_FAVORABLE
+                    _clear_active_trade_state()
                     _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
                     return CloseDecision(
                         should_close=True,
-                        reasoning=f"Trailing exit short: peak +{peak:.2f}, current +{favorable:.2f}.",
+                        reasoning=f"Trailing exit short: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
                     )
 
-            # Structural exit for shorts: fast EMA crosses above medium EMA with close above medium,
-            # or price closes above slow EMA after previously closing at/below it.
+            # 3. Structural exit.
             if (
                 (fast_prev <= med_prev and fast > med and close > med)
-                or (previous_close <= slow_prev and close > slow)
+                or (
+                    previous_close is not None
+                    and slow_prev is not None
+                    and previous_close <= slow_prev
+                    and close > slow
+                )
             ):
-                _PEAK_FAVORABLE_BY_TRADE.pop(trade_key, None)
+                _clear_active_trade_state()
                 _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
                 return CloseDecision(
                     should_close=True,
@@ -235,15 +297,11 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         return CloseDecision(should_close=False, reasoning="Holding position.")
 
 
-def _trade_key(open_trade: Trade, open_position: dict) -> str:
-    """Resolve a stable per-trade key for tracking peak favorable excursion."""
-    deal_id = (
-        getattr(open_trade, "deal_id", None)
-        or getattr(open_trade, "id", None)
-        or open_position.get("dealId")
-        or open_position.get("id")
-    )
-    return str(deal_id) if deal_id is not None else f"{open_trade.epic}:{open_trade.direction}"
+def _clear_active_trade_state() -> None:
+    """Reset scalar state for the active trade on exit."""
+    global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
+    _ACTIVE_STOP_DISTANCE = None
+    _ACTIVE_PEAK_FAVORABLE = 0.0
 
 
 def _ema_series(candles) -> dict[int, list[float]] | None:
