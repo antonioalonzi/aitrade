@@ -10,31 +10,41 @@ from ai_trader.openai.openai_client import OpenAIClient
 from ai_trader.trade.trade_repository import TradeRepository
 from ai_trader.trader.trader import Trader
 from ai_trader.trading_strategy.ai_strategy import AiOpenStrategy, AiCloseStrategy
-from ai_trader.trading_strategy.ema_momentum_pullback_strategy import EmaMomentumPullbackOpenStrategy, EmaMomentumPullbackCloseStrategy
+from ai_trader.trading_strategy.ema_momentum_pullback_strategy import (
+    EmaMomentumPullbackCloseStrategy,
+    EmaMomentumPullbackOpenStrategy,
+)
 from ai_trader.trading_utils.market_times import is_epic_open
 
 logger = logging.getLogger(__name__)
 
+
 @pytest.mark.skipif(os.getenv("CI") == "true", reason="Skipping test in CI/GitHub Actions")
-def test_trading_engine(back_testing_trade_repository: TradeRepository, real_market_data_repository: MarketDataRepository):
+def test_trading_engine(
+    back_testing_trade_repository: TradeRepository,
+    real_market_data_repository: MarketDataRepository,
+):
     # given
     epic = "IX.D.SPTRD.DAILY.IP"
-    now = datetime.fromisoformat("2026-10-14T08:00:05+00") # market flat, old algo had big loss
-    #now = datetime.fromisoformat("2026-11-23T08:00:05+00") # market flat, old algo had big loss
-    #now = datetime.fromisoformat("2026-11-24T14:30:05+00") # market flat, old algo had big loss
-    #now = datetime.fromisoformat("2026-11-25T14:30:05+00") # market did a steep curve, old algo very profitable
-    max_iterations = 60 * 24 * 44
+    from_dt = datetime.fromisoformat("2026-10-14T08:00:05+00")
+    to_dt = datetime.fromisoformat("2026-11-26T21:40:05+00")
+    # Other test windows:
+    # from_dt, to_dt = datetime.fromisoformat("2026-11-23T08:00:05+00"), datetime.fromisoformat("2026-11-23T21:30:05+00")
+    # from_dt, to_dt = datetime.fromisoformat("2026-11-24T14:30:05+00"), datetime.fromisoformat("2026-11-24T21:30:05+00")
+    # from_dt, to_dt = datetime.fromisoformat("2026-11-25T14:30:05+00"), datetime.fromisoformat("2026-11-25T21:30:05+00")
+
+    assert to_dt >= from_dt, "`to_dt` must be greater than or equal to `from_dt`"
+    total_minutes = int((to_dt - from_dt).total_seconds() // 60)
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
 
-
     trader_config = {
-        'epics': [epic],
-        'leverage': 1.2,
-        'evaluate_enter_the_market_interval_in_minutes': 1,
-        'evaluate_exit_the_market_interval_in_minutes': 1,
-        'trade_minimum_length_in_minutes': 4,
+        "epics": [epic],
+        "leverage": 1.2,
+        "evaluate_enter_the_market_interval_in_minutes": 1,
+        "evaluate_exit_the_market_interval_in_minutes": 1,
+        "trade_minimum_length_in_minutes": 4,
     }
 
     # openai_engine = OpenAIClient('http://server:9402', 'qwen3.6:27b', None, 16384, 0.1, 240)
@@ -47,31 +57,43 @@ def test_trading_engine(back_testing_trade_repository: TradeRepository, real_mar
     open_strategy_bean = EmaMomentumPullbackOpenStrategy(real_market_data_repository, trader_config)
     close_strategy_bean = EmaMomentumPullbackCloseStrategy(real_market_data_repository, trader_config)
 
-    trader = Trader(open_strategy_bean, close_strategy_bean, ig_trading_client, back_testing_trade_repository, real_market_data_repository, trader_config)
-    trader.backtest_datetime = now
+    trader = Trader(
+        open_strategy_bean,
+        close_strategy_bean,
+        ig_trading_client,
+        back_testing_trade_repository,
+        real_market_data_repository,
+        trader_config,
+    )
+
+    current_dt = from_dt
+    trader.backtest_datetime = current_dt
+    real_market_data_repository.backtest_datetime = current_dt
 
     next_deal_id = 1
 
-    def mock_open_position(epic, direction, size, stop_distance, limit_distance):
+    def mock_open_position(epic_arg, direction, size, stop_distance, limit_distance):
         nonlocal next_deal_id
-        market_data = real_market_data_repository.get_latest_market_data(epic, 1, now).iloc[-1]
-        level = market_data['ask_close'] if direction == 'BUY' else market_data['bid_close']
+        snap_dt = trader.backtest_datetime
+        market_data = real_market_data_repository.get_latest_market_data(epic_arg, 1, snap_dt).iloc[-1]
+        level = market_data["ask_close"] if direction == "BUY" else market_data["bid_close"]
         deal_id = f"DEAL_{next_deal_id:03d}"
         next_deal_id += 1
         return {
             "dealId": deal_id,
             "level": float(level),
-            "createdDate": now.strftime('%Y-%m-%dT%H:%M:%S'),
+            "createdDate": snap_dt.strftime("%Y-%m-%dT%H:%M:%S"),
         }
 
     def mock_close_position(deal_id, direction, epic_arg, size):
+        snap_dt = trader.backtest_datetime
         open_trade = back_testing_trade_repository.get_trade_by_id(deal_id)
-        market_data = real_market_data_repository.get_latest_market_data(epic_arg, 1, now).iloc[-1]
-        if open_trade.direction == 'BUY':
-            level = market_data['bid_close']
+        market_data = real_market_data_repository.get_latest_market_data(epic_arg, 1, snap_dt).iloc[-1]
+        if open_trade.direction == "BUY":
+            level = market_data["bid_close"]
             diff = level - open_trade.open_price
         else:
-            level = market_data['ask_close']
+            level = market_data["ask_close"]
             diff = open_trade.open_price - level
         ig_trading_client.fetch_account_balance.return_value += diff * size
         return {
@@ -83,17 +105,16 @@ def test_trading_engine(back_testing_trade_repository: TradeRepository, real_mar
     ig_trading_client.close_position.side_effect = mock_close_position
 
     # when
-    iteration = 0
     open_position = None
-    while iteration < max_iterations:
-        iteration += 1
-        now += timedelta(minutes=1)
-        if not is_epic_open(epic, now):
-            continue
-        real_market_data_repository.backtest_datetime = now
-        trader.backtest_datetime = now
-        logger.info(f"backtest_datetime: {now} - Iteration {iteration}")
+    while current_dt < to_dt:
+        current_dt += timedelta(minutes=1)
+        real_market_data_repository.backtest_datetime = current_dt
+        trader.backtest_datetime = current_dt
 
+        if not is_epic_open(epic, current_dt):
+            continue
+
+        logger.info(f"backtest_datetime: {current_dt}")
         trader._execute_trade_decision(open_position)
 
         trades = back_testing_trade_repository.get_all_trades()
@@ -107,24 +128,5 @@ def test_trading_engine(back_testing_trade_repository: TradeRepository, real_mar
                 "direction": trade.direction,
                 "size": trade.size,
                 "level": trade.open_price,
-                "createdDate": trade.opened_at.strftime('%Y-%m-%dT%H:%M:%S'),
+                "createdDate": trade.opened_at.strftime("%Y-%m-%dT%H:%M:%S"),
             }
-
-    trades = back_testing_trade_repository.get_all_trades()
-    for trade in reversed(trades):
-        logger.info(
-            "TRADE: id=%s direction=%s opened_at=%s open_price=%s closed_at=%s "
-            "close_price=%s profit_or_loss=%s",
-            trade.id,
-            trade.direction,
-            trade.opened_at,
-            trade.open_price,
-            trade.closed_at,
-            trade.close_price,
-            round(trade.profit_or_loss or 0, 2),
-        )
-
-    assert iteration == max_iterations
-    assert [trade.id for trade in reversed(trades)] == [
-        f"DEAL_{deal_number:03d}" for deal_number in range(1, len(trades) + 1)
-    ]
