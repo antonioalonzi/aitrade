@@ -25,16 +25,13 @@ def test_trading_engine(
     real_market_data_repository: MarketDataRepository,
 ):
     # given
-    epic = "IX.D.SPTRD.DAILY.IP"
+    epic = "IX.D.FTSE.DAILY.IP"
     from_dt = datetime.fromisoformat("2026-10-14T08:00:05+00")
     to_dt = datetime.fromisoformat("2026-11-26T21:40:05+00")
     # Other test windows:
     # from_dt, to_dt = datetime.fromisoformat("2026-11-23T08:00:05+00"), datetime.fromisoformat("2026-11-23T21:30:05+00")
-    # from_dt, to_dt = datetime.fromisoformat("2026-11-24T14:30:05+00"), datetime.fromisoformat("2026-11-24T21:30:05+00")
-    # from_dt, to_dt = datetime.fromisoformat("2026-11-25T14:30:05+00"), datetime.fromisoformat("2026-11-25T21:30:05+00")
-
-    assert to_dt >= from_dt, "`to_dt` must be greater than or equal to `from_dt`"
-    total_minutes = int((to_dt - from_dt).total_seconds() // 60)
+    # from_dt, to_dt = datetime.fromisoformat("2026-11-24T08:00:05+00"), datetime.fromisoformat("2026-11-24T21:30:05+00")
+    # from_dt, to_dt = datetime.fromisoformat("2026-11-25T08:00:05+00"), datetime.fromisoformat("2026-11-25T21:30:05+00")
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
