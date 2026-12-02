@@ -16,7 +16,7 @@ FAST_SLOPE_LOOKBACK = 3    # Bars back to confirm fast EMA momentum direction
 PULLBACK_LOOKBACK = 3      # Recent bars allowed for the pullback touch into EMA 10/30
 ATR_PERIOD = 14
 
-# --- Entry thresholds (normalized by ATR) & risk/exit parameters ---
+# --- Default entry thresholds (normalized by ATR) & risk/exit parameters ---
 MIN_SLOPE_ATR = 1.1              # Minimum 20-bar slow EMA move in ATR units
 MIN_SPREAD_ATR = 0.35            # Minimum separation between fast and medium EMAs
 MAX_STRETCH_FROM_MED_ATR = 1.5   # Avoid entering far away from EMA 30 after move already ran
@@ -27,11 +27,54 @@ TRAIL_START_ATR = 2.0            # Favorable move (in ATR) required before trail
 TRAIL_PULLBACK_ATR = 1.25        # Max giveback from peak favorable excursion before trailing exit
 COOLDOWN_MINUTES = 15            # Minimum gap after a closed trade on the same epic
 
+DEFAULT_EPIC_PARAMS: dict[str, float] = {
+    "MIN_SLOPE_ATR": MIN_SLOPE_ATR,
+    "MIN_SPREAD_ATR": MIN_SPREAD_ATR,
+    "MAX_STRETCH_FROM_MED_ATR": MAX_STRETCH_FROM_MED_ATR,
+    "ATR_STOP_MULTIPLIER": ATR_STOP_MULTIPLIER,
+    "MIN_STOP_DISTANCE": MIN_STOP_DISTANCE,
+    "SLOW_EMA_STOP_BUFFER_ATR": SLOW_EMA_STOP_BUFFER_ATR,
+    "TRAIL_START_ATR": TRAIL_START_ATR,
+    "TRAIL_PULLBACK_ATR": TRAIL_PULLBACK_ATR,
+    "COOLDOWN_MINUTES": COOLDOWN_MINUTES,
+}
+
+EPIC_PARAM_OVERRIDES: dict[str, dict[str, float]] = {
+    "IX.D.SPTRD.DAILY.IP": {
+        "TRAIL_START_ATR": 2.0,
+        "TRAIL_PULLBACK_ATR": 1.25,
+    },
+    "IX.D.FTSE.DAILY.IP": {
+        "TRAIL_START_ATR": 3.0,
+        "TRAIL_PULLBACK_ATR": 2.0,
+    },
+}
+
 # --- Module-level runtime state (single active trade model) ---
 _ACTIVE_STOP_DISTANCE: float | None = None
 _ACTIVE_PEAK_FAVORABLE: float = 0.0
 _LAST_CLOSE_BY_EPIC: dict[str, datetime] = {}
 _TRADES_TODAY_BY_EPIC: dict[tuple[str, str], int] = {}
+
+
+def _params_for_epic(epic: str, config: dict | None = None) -> dict[str, float]:
+    """Resolve configurable parameters for `epic` from defaults, epic overrides, and `config`."""
+    resolved = dict(DEFAULT_EPIC_PARAMS)
+    if epic in EPIC_PARAM_OVERRIDES:
+        resolved.update(EPIC_PARAM_OVERRIDES[epic])
+
+    if isinstance(config, dict):
+        for section in ("epic_params", "params"):
+            section_map = config.get(section)
+            if isinstance(section_map, dict):
+                epic_cfg = section_map.get(epic)
+                if isinstance(epic_cfg, dict):
+                    for key in DEFAULT_EPIC_PARAMS:
+                        val = _finite(epic_cfg.get(key))
+                        if val is not None:
+                            resolved[key] = val
+
+    return resolved
 
 
 class EmaMomentumPullbackOpenStrategy(OpenStrategy):
@@ -49,11 +92,13 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
     def evaluate(self, now: datetime, epic: str) -> OpenPositionRecommendation:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
+        params = _params_for_epic(epic, self.config)
+        cooldown_minutes = params["COOLDOWN_MINUTES"]
         day_key = (epic, now.strftime("%Y-%m-%d"))
 
         # Enforce post-exit cooldown per epic to reduce rapid back-to-back whipsaws.
         last_close = _LAST_CLOSE_BY_EPIC.get(epic)
-        if last_close is not None and (now - last_close) < timedelta(minutes=COOLDOWN_MINUTES):
+        if last_close is not None and (now - last_close) < timedelta(minutes=cooldown_minutes):
             return OpenPositionRecommendation(
                 direction=TradeDirection.NONE,
                 reasoning=f"Cooldown active after recent trade [last_close={last_close}].",
@@ -98,8 +143,8 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             )
 
         slope_delta = slow - slow_ref
-        min_slope = atr * MIN_SLOPE_ATR
-        has_spread = abs(fast - med) >= (atr * MIN_SPREAD_ATR)
+        min_slope = atr * params["MIN_SLOPE_ATR"]
+        has_spread = abs(fast - med) >= (atr * params["MIN_SPREAD_ATR"])
 
         # Bullish entry: uptrending slow EMA, rising fast EMA, stacked EMAs, genuine pullback
         # into EMA 10/30 zone over the last few bars, followed by a bullish rejection close
@@ -107,7 +152,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         fast_rising = fast > fast_prev and fast > fast_ref
         touched_pullback_zone_long = min(recent_lows) <= fast and min(recent_lows) >= (slow - atr * 0.25)
         rejected_upward = close >= fast and close > open_price and close > close_prev
-        not_stretched_long = (close - med) <= (atr * MAX_STRETCH_FROM_MED_ATR)
+        not_stretched_long = (close - med) <= (atr * params["MAX_STRETCH_FROM_MED_ATR"])
         if (
             slope_delta >= min_slope
             and fast_rising
@@ -120,9 +165,9 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             # Place stop beyond the recent pullback swing low and clear of EMA 90 structure.
             structural_stop = max(
                 close - min(recent_lows) + (atr * 0.5),
-                close - slow + (atr * SLOW_EMA_STOP_BUFFER_ATR),
-                atr * ATR_STOP_MULTIPLIER,
-                MIN_STOP_DISTANCE,
+                close - slow + (atr * params["SLOW_EMA_STOP_BUFFER_ATR"]),
+                atr * params["ATR_STOP_MULTIPLIER"],
+                params["MIN_STOP_DISTANCE"],
             )
             _ACTIVE_STOP_DISTANCE = structural_stop
             _ACTIVE_PEAK_FAVORABLE = 0.0
@@ -143,7 +188,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         fast_falling = fast < fast_prev and fast < fast_ref
         touched_pullback_zone_short = max(recent_highs) >= fast and max(recent_highs) <= (slow + atr * 0.25)
         rejected_downward = close <= fast and close < open_price and close < close_prev
-        not_stretched_short = (med - close) <= (atr * MAX_STRETCH_FROM_MED_ATR)
+        not_stretched_short = (med - close) <= (atr * params["MAX_STRETCH_FROM_MED_ATR"])
         if (
             -slope_delta >= min_slope
             and fast_falling
@@ -156,9 +201,9 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             # Place stop beyond the recent bounce swing high and clear of EMA 90 resistance.
             structural_stop = max(
                 max(recent_highs) - close + (atr * 0.5),
-                slow - close + (atr * SLOW_EMA_STOP_BUFFER_ATR),
-                atr * ATR_STOP_MULTIPLIER,
-                MIN_STOP_DISTANCE,
+                slow - close + (atr * params["SLOW_EMA_STOP_BUFFER_ATR"]),
+                atr * params["ATR_STOP_MULTIPLIER"],
+                params["MIN_STOP_DISTANCE"],
             )
             _ACTIVE_STOP_DISTANCE = structural_stop
             _ACTIVE_PEAK_FAVORABLE = 0.0
@@ -200,6 +245,9 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
     ) -> CloseDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
+        effective_config = config if isinstance(config, dict) and config else self.config
+        params = _params_for_epic(open_trade.epic, effective_config)
+
         market_data = self.market_data_repository.get_latest_market_data(open_trade.epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
@@ -224,14 +272,14 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
             or open_position.get("level")
             or open_position.get("openLevel")
         )
-        atr = _latest_atr(candles) or MIN_STOP_DISTANCE
+        atr = _latest_atr(candles) or params["MIN_STOP_DISTANCE"]
         stop_distance = (
             _ACTIVE_STOP_DISTANCE
             if _ACTIVE_STOP_DISTANCE is not None and _ACTIVE_STOP_DISTANCE > 0
-            else max(atr * ATR_STOP_MULTIPLIER, MIN_STOP_DISTANCE)
+            else max(atr * params["ATR_STOP_MULTIPLIER"], params["MIN_STOP_DISTANCE"])
         )
-        trail_start = atr * TRAIL_START_ATR
-        trail_giveback = atr * TRAIL_PULLBACK_ATR
+        trail_start = atr * params["TRAIL_START_ATR"]
+        trail_giveback = atr * params["TRAIL_PULLBACK_ATR"]
 
         is_long = open_trade.direction in (TradeDirection.BUY, "BUY")
         is_short = open_trade.direction in (TradeDirection.SELL, "SELL")

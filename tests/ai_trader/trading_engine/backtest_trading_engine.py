@@ -26,6 +26,8 @@ def test_trading_engine(
 ):
     # given
     epic = "IX.D.FTSE.DAILY.IP"
+    # epic = "IX.D.SPTRD.DAILY.IP"
+
     from_dt = datetime.fromisoformat("2026-10-14T08:00:05+00")
     to_dt = datetime.fromisoformat("2026-11-26T21:40:05+00")
     # Other test windows:
