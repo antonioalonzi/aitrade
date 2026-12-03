@@ -54,7 +54,7 @@ class AiCloseStrategy(CloseStrategy):
         self.market_data_repository = market_data_repository
         self.backtest_datetime = None
 
-    def evaluate(self, now: datetime, config: dict, open_position, open_trade: Trade):
+    def evaluate(self, now: datetime, open_position, open_trade: Trade):
         market_data = self.market_data_repository.get_latest_market_data(open_position['epic'], 1, now)
         latest_market_data = market_data.iloc[-1]
         last_price = (latest_market_data['bid_close'] + latest_market_data['ask_close']) / 2

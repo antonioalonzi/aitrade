@@ -56,22 +56,11 @@ _LAST_CLOSE_BY_EPIC: dict[str, datetime] = {}
 _TRADES_TODAY_BY_EPIC: dict[tuple[str, str], int] = {}
 
 
-def _params_for_epic(epic: str, config: dict | None = None) -> dict[str, float]:
+def _params_for_epic(epic: str) -> dict[str, float]:
     """Resolve configurable parameters for `epic` from defaults, epic overrides, and `config`."""
     resolved = dict(DEFAULT_EPIC_PARAMS)
     if epic in EPIC_PARAM_OVERRIDES:
         resolved.update(EPIC_PARAM_OVERRIDES[epic])
-
-    if isinstance(config, dict):
-        for section in ("epic_params", "params"):
-            section_map = config.get(section)
-            if isinstance(section_map, dict):
-                epic_cfg = section_map.get(epic)
-                if isinstance(epic_cfg, dict):
-                    for key in DEFAULT_EPIC_PARAMS:
-                        val = _finite(epic_cfg.get(key))
-                        if val is not None:
-                            resolved[key] = val
 
     return resolved
 
@@ -234,13 +223,12 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
     def evaluate(
             self,
             now: datetime,
-            config: dict,
             open_position: dict,
             open_trade: Trade
     ) -> CloseDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
-        params = _params_for_epic(open_trade.epic, config)
+        params = _params_for_epic(open_trade.epic)
 
         market_data = self.market_data_repository.get_latest_market_data(open_trade.epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)

@@ -18,7 +18,7 @@ class OpenStrategy(ABC):
 
 class CloseStrategy(ABC):
     @abstractmethod
-    def evaluate(self, now: datetime, config: dict, open_position: dict[str, Any], open_trade: Trade) -> CloseDecision:
+    def evaluate(self, now: datetime, open_position: dict[str, Any], open_trade: Trade) -> CloseDecision:
         raise NotImplementedError
 
 

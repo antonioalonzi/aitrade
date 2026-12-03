@@ -64,7 +64,7 @@ class Trader:
                         close_recommendation = CloseDecision(should_close=False, reasoning=f'Trade has been open for less than {self.config['trade_minimum_length_in_minutes']} minutes.')
 
                     else:
-                        close_recommendation = self.ai_close_strategy.evaluate(self._now(), self.config, open_position, open_trade)
+                        close_recommendation = self.ai_close_strategy.evaluate(self._now(), open_position, open_trade)
                         logger.info(f"CloseRecommendation: {close_recommendation}")
 
                     if close_recommendation.should_close:
