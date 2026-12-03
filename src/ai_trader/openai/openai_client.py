@@ -6,18 +6,7 @@ import requests
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from ai_trader.trade.trade import TradeDirection
-
 logger = logging.getLogger(__name__)
-
-class OpenPositionRecommendation(BaseModel):
-    reasoning: str | None
-    direction: TradeDirection
-
-
-class CloseDecision(BaseModel):
-    reasoning: str
-    should_close: bool
 
 
 class OpenAIClient:

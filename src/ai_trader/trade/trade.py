@@ -1,12 +1,6 @@
-from datetime import datetime
 from dataclasses import dataclass
-from enum import Enum
+from datetime import datetime
 from typing import Any, Mapping
-
-class TradeDirection(str, Enum):
-    NONE = "NONE"
-    BUY = "BUY"
-    SELL = "SELL"
 
 @dataclass
 class Trade:

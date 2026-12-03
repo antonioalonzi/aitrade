@@ -5,9 +5,9 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from ai_data_downloader.market_data.market_data_repository import MarketDataRepository
-from ai_trader.openai.openai_client import OpenAIClient, OpenPositionRecommendation, CloseDecision
+from ai_trader.openai.openai_client import OpenAIClient
 from ai_trader.trade.trade import Trade
-from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy
+from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy, OpenDecision, CloseDecision
 from ai_trader.trading_utils import trading_indicators, trading_utils
 
 AI_STRATEGY_DECISION_MODE='INDICATORS_ONLY' # INDICATORS_ONLY, TICKS_ONLY, TICKS_AND_INDICATORS
@@ -39,7 +39,7 @@ class AiOpenStrategy(OpenStrategy):
         system_prompt = _get_system_prompt(epic, 'open_a_position', self.config)
         user_prompt = _get_user_prompt(now, last_price, prompt_ai_market_data, indicators, None, None, 'open_a_position')
 
-        response = self.open_ai_client.ask(system_prompt, user_prompt, OpenPositionRecommendation)
+        response = self.open_ai_client.ask(system_prompt, user_prompt, OpenDecision)
 
         if indicators:
             response.reasoning = 'indicators: ' + indicators + '\n\n' + (response.reasoning or '')

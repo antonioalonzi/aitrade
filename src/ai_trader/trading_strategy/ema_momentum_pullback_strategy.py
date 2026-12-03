@@ -2,9 +2,8 @@ import math
 from datetime import datetime, timedelta
 
 from ai_data_downloader.market_data.market_data_repository import MarketDataRepository
-from ai_trader.openai.openai_client import CloseDecision, OpenPositionRecommendation
-from ai_trader.trade.trade import Trade, TradeDirection
-from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy
+from ai_trader.trade.trade import Trade
+from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy, OpenDecision, TradeDirection, CloseDecision
 from ai_trader.trading_utils import trading_indicators, trading_utils
 
 # --- Indicator & lookback periods (1-minute bars) ---
@@ -89,7 +88,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         self.config = config
         self.backtest_datetime = None
 
-    def evaluate(self, now: datetime, epic: str) -> OpenPositionRecommendation:
+    def evaluate(self, now: datetime, epic: str) -> OpenDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
         params = _params_for_epic(epic, self.config)
@@ -99,7 +98,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         # Enforce post-exit cooldown per epic to reduce rapid back-to-back whipsaws.
         last_close = _LAST_CLOSE_BY_EPIC.get(epic)
         if last_close is not None and (now - last_close) < timedelta(minutes=cooldown_minutes):
-            return OpenPositionRecommendation(
+            return OpenDecision(
                 direction=TradeDirection.NONE,
                 reasoning=f"Cooldown active after recent trade [last_close={last_close}].",
             )
@@ -109,7 +108,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
         if series is None or len(candles) < PULLBACK_LOOKBACK + 2:
-            return OpenPositionRecommendation(
+            return OpenDecision(
                 direction=TradeDirection.NONE,
                 reasoning="Insufficient candle/EMA data.",
             )
@@ -127,7 +126,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close
         atr = _latest_atr(candles)
         if None in (open_price, close_prev, close, low, high, atr):
-            return OpenPositionRecommendation(
+            return OpenDecision(
                 direction=TradeDirection.NONE,
                 reasoning="Missing OHLC or ATR data.",
             )
@@ -137,7 +136,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         recent_lows = [_finite(v) for v in candles["low"].iloc[-PULLBACK_LOOKBACK:]] if "low" in candles.columns else [close]
         recent_highs = [_finite(v) for v in candles["high"].iloc[-PULLBACK_LOOKBACK:]] if "high" in candles.columns else [close]
         if any(v is None for v in recent_lows) or any(v is None for v in recent_highs):
-            return OpenPositionRecommendation(
+            return OpenDecision(
                 direction=TradeDirection.NONE,
                 reasoning="Missing recent high/low window data.",
             )
@@ -172,7 +171,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             _ACTIVE_STOP_DISTANCE = structural_stop
             _ACTIVE_PEAK_FAVORABLE = 0.0
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
-            return OpenPositionRecommendation(
+            return OpenDecision(
                 direction=TradeDirection.BUY,
                 stop_distance=round(structural_stop, 2),
                 reasoning=(
@@ -208,7 +207,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             _ACTIVE_STOP_DISTANCE = structural_stop
             _ACTIVE_PEAK_FAVORABLE = 0.0
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
-            return OpenPositionRecommendation(
+            return OpenDecision(
                 direction=TradeDirection.SELL,
                 stop_distance=round(structural_stop, 2),
                 reasoning=(
@@ -218,7 +217,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                 ),
             )
 
-        return OpenPositionRecommendation(
+        return OpenDecision(
             direction=TradeDirection.NONE,
             reasoning="No clean 3-EMA pullback rejection setup.",
         )
