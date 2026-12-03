@@ -1,5 +1,11 @@
 # aitrade
-An application that uses AI to run tradings for you
+An application that uses AI to run tradings for you!
+
+You can view the application live at [https://nio-matrix.uk/aitrade/](https://nio-matrix.uk/aitrade/).
+
+
+
+## Architecture
 
 
 ```mermaid
@@ -56,8 +62,6 @@ flowchart LR
 
 
 
-## Architecture
-
 ### ai_data_downloader
 
 This module is responsible for downloading and storing market data from the IG API.
@@ -69,7 +73,6 @@ This module is responsible for executing trades based on the downloaded market d
 ### ai_web
 
 This module is responsible for providing a web interface to view the trading results and market data.
-
 
 
 ## Development
@@ -99,13 +102,65 @@ To execute the application from the project root with correct module resolution 
 
     PYTHONPATH=src python src/ai_data_downloader/app.py
 
+Configuration is read from environment variables (the downloader loads a root `.env` file). Variables marked **required** must be set; all others are optional and use the listed default when omitted.
+
+#### Configuration
+
+| Variable | Required? | Default / description |
+|---|---|---|
+| `DATA_DIR` | No | `../../data` (resolved relative to the working directory); stores `ai_market_data.db`. |
+| `LIVE_IG_SERVICE_API_KEY` | Yes | IG API key for the live account. |
+| `LIVE_IG_SERVICE_USERNAME` | Yes | IG username. |
+| `LIVE_IG_SERVICE_PASSWORD` | Yes | IG password. |
+| `LIVE_IG_SERVICE_ACC_TYPE` | Yes | IG account type value. |
+| `LIVE_IG_SERVICE_ACC_NUMBER` | Yes | IG account number. |
+| `DOWNLOAD_EPICS` | Yes | Comma-separated market epic codes, e.g. `IX.D.FTSE.DAILY.IP,IX.D.SPTRD.DAILY.IP`. |
+
 ### ai_trader
 
     PYTHONPATH=src python src/ai_trader/app.py
 
+Configuration is read from environment variables (the trader loads a root `.env` file). Variables marked **required** must be set; all others are optional and use the listed default when omitted.
+
+#### Configuration
+
+| Variable | Required? | Default / description |
+|---|---|---|
+| `DATA_DIR` | No | `../../data` (resolved relative to the working directory); stores the market-data and trades databases. |
+| `IG_ACCOUNT_TYPE` | Yes | Selects which IG credentials are used: `LIVE` or `DEMO`. |
+| `<LIVE or DEMO>_IG_SERVICE_API_KEY` | Yes, for selected account | API key for the account selected by `IG_ACCOUNT_TYPE`. |
+| `<LIVE or DEMO>_IG_SERVICE_USERNAME` | Yes, for selected account | Username for the selected account. |
+| `<LIVE or DEMO>_IG_SERVICE_PASSWORD` | Yes, for selected account | Password for the selected account. |
+| `<LIVE or DEMO>_IG_SERVICE_ACC_TYPE` | Yes, for selected account | IG account type value for the selected account. |
+| `<LIVE or DEMO>_IG_SERVICE_ACC_NUMBER` | Yes, for selected account | Account number for the selected account. |
+| `OPEN_STRATEGY` | Yes | `EmaMomentumPullbackOpenStrategy` or `AiOpenStrategy`. |
+| `CLOSE_STRATEGY` | Yes | `EmaMomentumPullbackCloseStrategy` or `AiCloseStrategy`. |
+| `TRADING_EPICS` | Yes | Comma-separated epic codes, e.g. `IX.D.FTSE.DAILY.IP,IX.D.SPTRD.DAILY.IP`. |
+| `OPENAI_BASE_URL` | Only for an AI strategy | Base URL of the OpenAI-compatible API. |
+| `OPENAI_MODEL` | Only for an AI strategy | Model name. |
+| `OPENAI_API_KEY` | No | Unset; provide it if the API requires a key. |
+| `OPENAI_NUM_CTX` | No | `2048`. |
+| `OPENAI_TEMPERATURE` | No | `0.1`. |
+| `OPENAI_TIMEOUT` | No | `240` seconds. |
+| `LEVERAGE` | No | `1.0`. |
+| `EVALUATE_ENTER_THE_MARKET_INTERVAL_IN_MINUTES` | No | `1`. |
+| `EVALUATE_EXIT_THE_MARKET_INTERVAL_IN_MINUTES` | No | `1`. |
+| `TRADE_MINIMUM_LENGTH_IN_MINUTES` | No | `4`. |
+
+Only the IG credential variables matching the selected account are needed (for example, `DEMO_IG_SERVICE_USERNAME` when `IG_ACCOUNT_TYPE=DEMO`). OpenAI settings are needed when either the open or close strategy is an AI strategy; `OPENAI_API_KEY` is optional.
+
 ### ai_web
 
     PYTHONPATH=src python src/ai_web/app.py
+
+Configuration is read from environment variables. Variables marked **required** must be set; all others are optional and use the listed default when omitted.
+
+#### Configuration
+
+| Variable | Required? | Default / description |
+|---|---|---|
+| `DATA_DIR` | No | `../../data` (resolved relative to the working directory); in the deployment it may be set to `/app/data`. |
+| `CONTEXT_PATH` | No | Empty string; set to `/aitrade` when serving the application under that URL prefix. |
 
 
 
