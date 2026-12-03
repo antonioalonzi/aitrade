@@ -20,12 +20,10 @@ class AiOpenStrategy(OpenStrategy):
     def __init__(
             self,
             open_ai_client: OpenAIClient,
-            market_data_repository: MarketDataRepository,
-            config: dict
+            market_data_repository: MarketDataRepository
     ):
         self.open_ai_client = open_ai_client
         self.market_data_repository = market_data_repository
-        self.config = config
         self.backtest_datetime = None
 
     def evaluate(self, now: datetime, epic: str):
@@ -34,9 +32,9 @@ class AiOpenStrategy(OpenStrategy):
         last_price = (latest_market_data['bid_close'] + latest_market_data['ask_close']) / 2
 
         prompt_ai_market_data = build_market_data_ticks_for_ai(market_data)
-        indicators = calculate_indicators(market_data, self.config)
+        indicators = calculate_indicators(market_data)
 
-        system_prompt = _get_system_prompt(epic, 'open_a_position', self.config)
+        system_prompt = _get_system_prompt(epic, 'open_a_position')
         user_prompt = _get_user_prompt(now, last_price, prompt_ai_market_data, indicators, None, None, 'open_a_position')
 
         response = self.open_ai_client.ask(system_prompt, user_prompt, OpenDecision)
@@ -50,12 +48,10 @@ class AiCloseStrategy(CloseStrategy):
     def __init__(
             self,
             open_ai_client: OpenAIClient,
-            market_data_repository: MarketDataRepository,
-            config: dict
+            market_data_repository: MarketDataRepository
     ):
         self.open_ai_client = open_ai_client
         self.market_data_repository = market_data_repository
-        self.config = config
         self.backtest_datetime = None
 
     def evaluate(self, now: datetime, config: dict, open_position, open_trade: Trade):
@@ -65,9 +61,9 @@ class AiCloseStrategy(CloseStrategy):
         profit_or_loss = open_trade.calculate_profit_and_loss(last_price)
 
         prompt_ai_market_data = build_market_data_ticks_for_ai(market_data)
-        indicators = calculate_indicators(market_data, self.config)
+        indicators = calculate_indicators(market_data)
 
-        system_prompt = _get_system_prompt(open_position['epic'], 'close_a_position', self.config)
+        system_prompt = _get_system_prompt(open_position['epic'], 'close_a_position')
         user_prompt = _get_user_prompt(now, last_price, prompt_ai_market_data, indicators, open_position, profit_or_loss, 'close_a_position')
 
         response = self.open_ai_client.ask(system_prompt, user_prompt, CloseDecision)
@@ -91,7 +87,7 @@ def build_market_data_ticks_for_ai(market_data: pd.DataFrame) -> str | None:
     return None
 
 
-def calculate_indicators(market_data: pd.DataFrame, config: dict) -> str | None:
+def calculate_indicators(market_data: pd.DataFrame) -> str | None:
     if AI_STRATEGY_DECISION_MODE == 'TICKS_ONLY':
         return None
 
@@ -125,7 +121,7 @@ def moving_indicator(name: str, values: list) -> dict:
     }
 
 
-def _get_system_prompt(epic: str, prompt_type: str, config: dict) -> str:
+def _get_system_prompt(epic: str, prompt_type: str) -> str:
     return (
             _get_system_prompt_init(epic) +
             _get_system_prompt_response_format(prompt_type) +

@@ -81,17 +81,15 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
 
     def __init__(
             self,
-            market_data_repository: MarketDataRepository,
-            config: dict
+            market_data_repository: MarketDataRepository
     ):
         self.market_data_repository = market_data_repository
-        self.config = config
         self.backtest_datetime = None
 
     def evaluate(self, now: datetime, epic: str) -> OpenDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
-        params = _params_for_epic(epic, self.config)
+        params = _params_for_epic(epic)
         cooldown_minutes = params["COOLDOWN_MINUTES"]
         day_key = (epic, now.strftime("%Y-%m-%d"))
 
@@ -228,11 +226,9 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
 
     def __init__(
             self,
-            market_data_repository: MarketDataRepository,
-            config: dict
+            market_data_repository: MarketDataRepository
     ):
         self.market_data_repository = market_data_repository
-        self.config = config
         self.backtest_datetime = None
 
     def evaluate(
@@ -244,8 +240,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
     ) -> CloseDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
-        effective_config = config if isinstance(config, dict) and config else self.config
-        params = _params_for_epic(open_trade.epic, effective_config)
+        params = _params_for_epic(open_trade.epic, config)
 
         market_data = self.market_data_repository.get_latest_market_data(open_trade.epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)
