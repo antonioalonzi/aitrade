@@ -64,7 +64,12 @@ class Trader:
                         close_recommendation = CloseDecision(should_close=False, reasoning=f'Trade has been open for less than {self.config['trade_minimum_length_in_minutes']} minutes.')
 
                     else:
-                        close_recommendation = self.ai_close_strategy.evaluate(self._now(), open_position, open_trade)
+                        market_data = self.market_data_repository.get_latest_market_data(
+                            open_position['epic'], 1, self._now()
+                        )
+                        close_recommendation = self.ai_close_strategy.evaluate(
+                            market_data, open_position, open_trade
+                        )
                         logger.info(f"CloseRecommendation: {close_recommendation}")
 
                     if close_recommendation.should_close:
@@ -81,7 +86,8 @@ class Trader:
             trading_recommendations = []
 
             for epic in tradable_epics:
-                trading_recommendation = self.ai_open_strategy.evaluate(self._now(), epic)
+                market_data = self.market_data_repository.get_latest_market_data(epic, 1, self._now())
+                trading_recommendation = self.ai_open_strategy.evaluate(market_data, epic)
                 logger.info(f"OpenRecommendation: {trading_recommendation}")
                 if trading_recommendation and trading_recommendation.direction != TradeDirection.NONE:
                     trading_recommendations.append({"epic": epic, "recommendation": trading_recommendation})

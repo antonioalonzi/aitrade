@@ -43,14 +43,14 @@ def test_trading_engine(
     }
 
     # openai_engine = OpenAIClient('http://server:9402', 'qwen3.6:27b', None, 16384, 0.1, 240)
-    # open_strategy_bean = AiOpenStrategy(openai_engine, real_market_data_repository)
-    # close_strategy_bean = AiCloseStrategy(openai_engine, real_market_data_repository)
+    # open_strategy_bean = AiOpenStrategy(openai_engine)
+    # close_strategy_bean = AiCloseStrategy(openai_engine)
 
     # open_strategy_bean = IndicatorOpenStrategy(real_market_data_repository, trader_config)
     # close_strategy_bean = IndicatorCloseStrategy(real_market_data_repository, trader_config)
 
-    open_strategy_bean = EmaMomentumPullbackOpenStrategy(real_market_data_repository)
-    close_strategy_bean = EmaMomentumPullbackCloseStrategy(real_market_data_repository)
+    open_strategy_bean = EmaMomentumPullbackOpenStrategy()
+    close_strategy_bean = EmaMomentumPullbackCloseStrategy()
 
     trader = Trader(
         open_strategy_bean,

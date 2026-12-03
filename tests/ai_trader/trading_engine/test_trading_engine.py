@@ -32,8 +32,8 @@ def test_trading_engine(trade_repository: TradeRepository, market_data_repositor
         'trade_minimum_length_in_minutes': 4,
     }
 
-    ai_open_strategy_bean = AiOpenStrategy(openai_engine, market_data_repository)
-    ai_close_strategy_bean = AiCloseStrategy(openai_engine, market_data_repository)
+    ai_open_strategy_bean = AiOpenStrategy(openai_engine)
+    ai_close_strategy_bean = AiCloseStrategy(openai_engine)
 
     trader = Trader(ai_open_strategy_bean, ai_close_strategy_bean, ig_trading_client, trade_repository, market_data_repository, trader_config)
     trader.backtest_datetime = now

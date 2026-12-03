@@ -1,9 +1,17 @@
 import math
 from datetime import datetime, timedelta
 
-from ai_data_downloader.market_data.market_data_repository import MarketDataRepository
+import pandas as pd
+
 from ai_trader.trade.trade import Trade
-from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy, OpenDecision, TradeDirection, CloseDecision
+from ai_trader.trading_strategy.strategy import (
+    CloseStrategy,
+    OpenStrategy,
+    OpenDecision,
+    TradeDirection,
+    CloseDecision,
+    market_data_datetime,
+)
 from ai_trader.trading_utils import trading_indicators, trading_utils
 
 # --- Indicator & lookback periods (1-minute bars) ---
@@ -68,16 +76,16 @@ def _params_for_epic(epic: str) -> dict[str, float]:
 class EmaMomentumPullbackOpenStrategy(OpenStrategy):
     """Enters trend-aligned pullback rejections using 10/30/90 EMAs scaled by ATR."""
 
-    def __init__(
-            self,
-            market_data_repository: MarketDataRepository
-    ):
-        self.market_data_repository = market_data_repository
-        self.backtest_datetime = None
-
-    def evaluate(self, now: datetime, epic: str) -> OpenDecision:
+    def evaluate(self, market_data: pd.DataFrame, epic: str) -> OpenDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
+        if market_data.empty:
+            return OpenDecision(
+                direction=TradeDirection.NONE,
+                reasoning="Insufficient candle/EMA data.",
+            )
+
+        now = market_data_datetime(market_data)
         params = _params_for_epic(epic)
         cooldown_minutes = params["COOLDOWN_MINUTES"]
         day_key = (epic, now.strftime("%Y-%m-%d"))
@@ -90,8 +98,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                 reasoning=f"Cooldown active after recent trade [last_close={last_close}].",
             )
 
-        # Fetch candles up to `now` on mid-price (`avg_bid_offer`) and compute EMAs/ATR.
-        market_data = self.market_data_repository.get_latest_market_data(epic, 1, now)
+        # Compute EMAs/ATR on mid-price (`avg_bid_offer`).
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
         if series is None or len(candles) < PULLBACK_LOOKBACK + 2:
@@ -213,24 +220,20 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
 class EmaMomentumPullbackCloseStrategy(CloseStrategy):
     """Exits open positions on internal stop_distance, ATR trailing giveback, or EMA structure breaks."""
 
-    def __init__(
-            self,
-            market_data_repository: MarketDataRepository
-    ):
-        self.market_data_repository = market_data_repository
-        self.backtest_datetime = None
-
     def evaluate(
             self,
-            now: datetime,
+            market_data: pd.DataFrame,
             open_position: dict,
             open_trade: Trade
     ) -> CloseDecision:
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
+        if market_data.empty:
+            return CloseDecision(should_close=False, reasoning="Insufficient candle/EMA data.")
+
+        now = market_data_datetime(market_data)
         params = _params_for_epic(open_trade.epic)
 
-        market_data = self.market_data_repository.get_latest_market_data(open_trade.epic, 1, now)
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
         if series is None:

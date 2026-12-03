@@ -4,10 +4,15 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from ai_data_downloader.market_data.market_data_repository import MarketDataRepository
 from ai_trader.openai.openai_client import OpenAIClient
 from ai_trader.trade.trade import Trade
-from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy, OpenDecision, CloseDecision
+from ai_trader.trading_strategy.strategy import (
+    CloseStrategy,
+    OpenStrategy,
+    OpenDecision,
+    CloseDecision,
+    market_data_datetime,
+)
 from ai_trader.trading_utils import trading_indicators, trading_utils
 
 AI_STRATEGY_DECISION_MODE='INDICATORS_ONLY' # INDICATORS_ONLY, TICKS_ONLY, TICKS_AND_INDICATORS
@@ -17,17 +22,11 @@ INDICATOR_EMA_TREND=90
 
 
 class AiOpenStrategy(OpenStrategy):
-    def __init__(
-            self,
-            open_ai_client: OpenAIClient,
-            market_data_repository: MarketDataRepository
-    ):
+    def __init__(self, open_ai_client: OpenAIClient):
         self.open_ai_client = open_ai_client
-        self.market_data_repository = market_data_repository
-        self.backtest_datetime = None
 
-    def evaluate(self, now: datetime, epic: str):
-        market_data = self.market_data_repository.get_latest_market_data(epic, 1, now)
+    def evaluate(self, market_data: pd.DataFrame, epic: str):
+        now = market_data_datetime(market_data)
         latest_market_data = market_data.iloc[-1]
         last_price = (latest_market_data['bid_close'] + latest_market_data['ask_close']) / 2
 
@@ -45,17 +44,11 @@ class AiOpenStrategy(OpenStrategy):
 
 
 class AiCloseStrategy(CloseStrategy):
-    def __init__(
-            self,
-            open_ai_client: OpenAIClient,
-            market_data_repository: MarketDataRepository
-    ):
+    def __init__(self, open_ai_client: OpenAIClient):
         self.open_ai_client = open_ai_client
-        self.market_data_repository = market_data_repository
-        self.backtest_datetime = None
 
-    def evaluate(self, now: datetime, open_position, open_trade: Trade):
-        market_data = self.market_data_repository.get_latest_market_data(open_position['epic'], 1, now)
+    def evaluate(self, market_data: pd.DataFrame, open_position, open_trade: Trade):
+        now = market_data_datetime(market_data)
         latest_market_data = market_data.iloc[-1]
         last_price = (latest_market_data['bid_close'] + latest_market_data['ask_close']) / 2
         profit_or_loss = open_trade.calculate_profit_and_loss(last_price)
