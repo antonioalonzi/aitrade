@@ -28,8 +28,8 @@ def test_trading_engine(
     # epic = "IX.D.FTSE.DAILY.IP"
     epic = "IX.D.SPTRD.DAILY.IP"
 
-    from_dt = datetime.fromisoformat("2026-10-15T00:00:05+00")
-    to_dt = datetime.fromisoformat("2026-12-02T21:40:05+00")
+    from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
+    to_dt = datetime.fromisoformat("2026-12-03T21:40:05+00")
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
@@ -45,9 +45,6 @@ def test_trading_engine(
     # openai_engine = OpenAIClient('http://server:9402', 'qwen3.6:27b', None, 16384, 0.1, 240)
     # open_strategy_bean = AiOpenStrategy(openai_engine)
     # close_strategy_bean = AiCloseStrategy(openai_engine)
-
-    # open_strategy_bean = IndicatorOpenStrategy(real_market_data_repository, trader_config)
-    # close_strategy_bean = IndicatorCloseStrategy(real_market_data_repository, trader_config)
 
     open_strategy_bean = EmaMomentumPullbackOpenStrategy()
     close_strategy_bean = EmaMomentumPullbackCloseStrategy()
