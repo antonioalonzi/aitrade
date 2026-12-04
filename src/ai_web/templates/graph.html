@@ -185,8 +185,11 @@
                 rsi: { title: 'RSI (14)', data: indicators.rsi, color: '#ef5350' },
                 range_abs: { title: 'Range Abs (14)', data: indicators.range_abs, color: '#ffa726' },
             };
-            Object.values(indicatorPanes).forEach(({ title, data, color }) => {
-                addIndicatorPane(title, data, color);
+            Object.entries(indicatorPanes).forEach(([name, { title, data, color }]) => {
+                const toggle = document.querySelector(`.indicator-toggle[data-indicator="${name}"]`);
+                if (toggle?.checked) {
+                    addIndicatorPane(title, data, color);
+                }
             });
 
 
@@ -208,6 +211,7 @@
                 indicatorToggle.checked = checkedCount === individualIndicatorToggles.length;
                 indicatorToggle.indeterminate = checkedCount > 0 && checkedCount < individualIndicatorToggles.length;
             };
+            syncParentIndicatorToggle();
             const setIndicatorVisibility = (name, visible) => {
                 if (emaSeries[name]) {
                     emaSeries[name].applyOptions({ visible });
