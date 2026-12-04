@@ -38,6 +38,7 @@ def get_indicators(market_data_repository: MarketDataRepository, epic: str, from
         "atr": _chart_series(time, trading_indicators.atr(market_data, 14)),
         "adx": _chart_series(time, trading_indicators.adx(market_data, 14)),
         "rsi": _chart_series(time, trading_indicators.rsi(market_data, 14)),
+        "range_abs": _chart_series(time, trading_indicators.range_abs(market_data, 14)),
         "emas": {
             "ema_fast_10": _chart_series(
                 time, trading_indicators.window_exponential_average(market_data, 10)

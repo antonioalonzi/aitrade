@@ -30,6 +30,7 @@
                 <label style="color: #26c6da"><input class="indicator-toggle" type="checkbox" data-indicator="atr" checked> ATR 14</label>
                 <label style="color: #66bb6a"><input class="indicator-toggle" type="checkbox" data-indicator="adx" checked> ADX 14</label>
                 <label style="color: #ef5350"><input class="indicator-toggle" type="checkbox" data-indicator="rsi" checked> RSI 14</label>
+                <label style="color: #ffa726"><input class="indicator-toggle" type="checkbox" data-indicator="range_abs"> Range Abs 14</label>
             </div>
         </div>
 
@@ -182,6 +183,7 @@
                 atr: { title: 'ATR (14)', data: indicators.atr, color: '#26c6da' },
                 adx: { title: 'ADX (14)', data: indicators.adx, color: '#66bb6a' },
                 rsi: { title: 'RSI (14)', data: indicators.rsi, color: '#ef5350' },
+                range_abs: { title: 'Range Abs (14)', data: indicators.range_abs, color: '#ffa726' },
             };
             Object.values(indicatorPanes).forEach(({ title, data, color }) => {
                 addIndicatorPane(title, data, color);

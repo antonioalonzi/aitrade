@@ -43,6 +43,11 @@ def test_get_indicators_returns_timestamped_finite_series(monkeypatch):
     )
     monkeypatch.setattr(
         market_data_controller.trading_indicators,
+        "range_abs",
+        lambda *_: [3.0, 4.0, 5.0],
+    )
+    monkeypatch.setattr(
+        market_data_controller.trading_indicators,
         "window_exponential_average",
         lambda _, span: [float(span)] * 3,
     )
@@ -58,6 +63,11 @@ def test_get_indicators_returns_timestamped_finite_series(monkeypatch):
         {"time": 2, "value": 20.0},
         {"time": 3, "value": 30.0},
     ]
+    assert result["range_abs"] == [
+        {"time": 1, "value": 4.0},
+        {"time": 2, "value": 3.0},
+        {"time": 3, "value": 5.0},
+    ]
     assert result["emas"]["ema_fast_10"] == [
         {"time": 1, "value": 10.0},
         {"time": 2, "value": 10.0},
@@ -71,6 +81,7 @@ def test_get_indicators_handles_indicator_without_values(monkeypatch):
     monkeypatch.setattr(market_data_controller.trading_indicators, "adx", lambda *_: [])
     monkeypatch.setattr(market_data_controller.trading_indicators, "atr", lambda *_: [1.0])
     monkeypatch.setattr(market_data_controller.trading_indicators, "rsi", lambda *_: [50.0])
+    monkeypatch.setattr(market_data_controller.trading_indicators, "range_abs", lambda *_: [])
     monkeypatch.setattr(
         market_data_controller.trading_indicators,
         "window_exponential_average",
