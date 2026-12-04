@@ -174,6 +174,22 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                         f"(stop={structural_stop:.2f})."
                     ),
                 )
+            else:
+                return OpenDecision(
+                    direction=TradeDirection.NONE,
+                    reasoning=(
+                        f"Long slope met but pullback setup conditions failed: "
+                        f"fast_rising={fast_rising}, has_spread={has_spread}, "
+                        f"ema_stack={fast > med > slow}, "
+                        f"touched_pullback_zone={touched_pullback_zone_long}, "
+                        f"rejected_upward={rejected_upward}, "
+                        f"not_stretched={not_stretched_long}; "
+                        f"fast={fast:.4f}, med={med:.4f}, slow={slow:.4f}, "
+                        f"min_recent_low={min(recent_lows):.4f}, close={close:.4f}, "
+                        f"open={open_price:.4f}, close_prev={close_prev:.4f}, "
+                        f"atr={atr:.4f}, slope_delta={slope_delta:.4f}, min_slope={min_slope:.4f}."
+                    ),
+                )
         elif -slope_delta >= min_slope:
             # Bearish entry: downtrending slow EMA, falling fast EMA, stacked bearish EMAs,
             # genuine bounce into EMA 10/30 zone over the last few bars, followed by a bearish
@@ -209,6 +225,22 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                         f"(stop={structural_stop:.2f})."
                     ),
                 )
+            else:
+                return OpenDecision(
+                    direction=TradeDirection.NONE,
+                    reasoning=(
+                        f"Short slope met but pullback setup conditions failed: "
+                        f"fast_falling={fast_falling}, has_spread={has_spread}, "
+                        f"ema_stack={fast < med < slow}, "
+                        f"touched_pullback_zone={touched_pullback_zone_short}, "
+                        f"rejected_downward={rejected_downward}, "
+                        f"not_stretched={not_stretched_short}; "
+                        f"fast={fast:.4f}, med={med:.4f}, slow={slow:.4f}, "
+                        f"max_recent_high={max(recent_highs):.4f}, close={close:.4f}, "
+                        f"open={open_price:.4f}, close_prev={close_prev:.4f}, "
+                        f"atr={atr:.4f}, slope_delta={slope_delta:.4f}, min_slope={min_slope:.4f}."
+                    ),
+                )
         else:
             return OpenDecision(
                 direction=TradeDirection.NONE,
@@ -217,11 +249,6 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                     f"min_slope={min_slope:.4f}."
                 ),
             )
-
-        return OpenDecision(
-            direction=TradeDirection.NONE,
-            reasoning="No clean 3-EMA pullback rejection setup.",
-        )
 
 
 class EmaMomentumPullbackCloseStrategy(CloseStrategy):
