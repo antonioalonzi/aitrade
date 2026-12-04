@@ -2,6 +2,7 @@ import logging
 import os
 import sys
 import time
+from datetime import time as datetime_time
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
@@ -32,9 +33,10 @@ def main():
         handlers=[
             TimedRotatingFileHandler(
                 filename=log_file,
-                when="D",
-                interval=3,
+                when="midnight",
+                interval=1,
                 backupCount=3,
+                atTime=datetime_time(hour=0, minute=0),
                 encoding="utf-8"
             ),
             logging.StreamHandler(sys.stdout)
