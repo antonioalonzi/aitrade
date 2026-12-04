@@ -18,7 +18,7 @@ class TradeSummaryRepository:
                     sum(net_pnl) AS net_pnl,
                     sum(net_pnl) / sum(total_trades) AS avg_pnl,
                     balance_at_opening,
-                    json_group_object(epic, total_trades) AS epics_breakdown
+                    json_group_object(epic, json_object('count', total_trades, 'pnl', net_pnl)) AS epics_breakdown
                 FROM (
                     SELECT 
                         strftime(?, closed_at) AS timeframe,
