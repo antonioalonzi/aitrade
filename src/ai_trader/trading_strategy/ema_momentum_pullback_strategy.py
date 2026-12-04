@@ -146,68 +146,75 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         touched_pullback_zone_long = min(recent_lows) <= fast and min(recent_lows) >= (slow - atr * 0.25)
         rejected_upward = close >= fast and close > open_price and close > close_prev
         not_stretched_long = (close - med) <= (atr * params["MAX_STRETCH_FROM_MED_ATR"])
-        if (
-            slope_delta >= min_slope
-            and fast_rising
-            and has_spread
-            and fast > med > slow
-            and touched_pullback_zone_long
-            and rejected_upward
-            and not_stretched_long
-        ):
-            # Place stop beyond the recent pullback swing low and clear of EMA 90 structure.
-            structural_stop = max(
-                close - min(recent_lows) + (atr * 0.5),
-                close - slow + (atr * params["SLOW_EMA_STOP_BUFFER_ATR"]),
-                atr * params["ATR_STOP_MULTIPLIER"],
-                params["MIN_STOP_DISTANCE"],
-            )
-            _ACTIVE_STOP_DISTANCE = structural_stop
-            _ACTIVE_PEAK_FAVORABLE = 0.0
-            _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
+        if slope_delta >= min_slope:
+            if (
+                fast_rising
+                and has_spread
+                and fast > med > slow
+                and touched_pullback_zone_long
+                and rejected_upward
+                and not_stretched_long
+            ):
+                # Place stop beyond the recent pullback swing low and clear of EMA 90 structure.
+                structural_stop = max(
+                    close - min(recent_lows) + (atr * 0.5),
+                    close - slow + (atr * params["SLOW_EMA_STOP_BUFFER_ATR"]),
+                    atr * params["ATR_STOP_MULTIPLIER"],
+                    params["MIN_STOP_DISTANCE"],
+                )
+                _ACTIVE_STOP_DISTANCE = structural_stop
+                _ACTIVE_PEAK_FAVORABLE = 0.0
+                _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
+                return OpenDecision(
+                    direction=TradeDirection.BUY,
+                    stop_distance=round(structural_stop, 2),
+                    reasoning=(
+                        f"Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
+                        f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback rejected above EMA {FAST_PERIOD} "
+                        f"(stop={structural_stop:.2f})."
+                    ),
+                )
+        elif -slope_delta >= min_slope:
+            # Bearish entry: downtrending slow EMA, falling fast EMA, stacked bearish EMAs,
+            # genuine bounce into EMA 10/30 zone over the last few bars, followed by a bearish
+            # rejection close back below EMA 10 (instead of shorting the bottom of a drop).
+            fast_falling = fast < fast_prev and fast < fast_ref
+            touched_pullback_zone_short = max(recent_highs) >= fast and max(recent_highs) <= (slow + atr * 0.25)
+            rejected_downward = close <= fast and close < open_price and close < close_prev
+            not_stretched_short = (med - close) <= (atr * params["MAX_STRETCH_FROM_MED_ATR"])
+            if (
+                fast_falling
+                and has_spread
+                and fast < med < slow
+                and touched_pullback_zone_short
+                and rejected_downward
+                and not_stretched_short
+            ):
+                # Place stop beyond the recent bounce swing high and clear of EMA 90 resistance.
+                structural_stop = max(
+                    max(recent_highs) - close + (atr * 0.5),
+                    slow - close + (atr * params["SLOW_EMA_STOP_BUFFER_ATR"]),
+                    atr * params["ATR_STOP_MULTIPLIER"],
+                    params["MIN_STOP_DISTANCE"],
+                )
+                _ACTIVE_STOP_DISTANCE = structural_stop
+                _ACTIVE_PEAK_FAVORABLE = 0.0
+                _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
+                return OpenDecision(
+                    direction=TradeDirection.SELL,
+                    stop_distance=round(structural_stop, 2),
+                    reasoning=(
+                        f"Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
+                        f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce rejected below EMA {FAST_PERIOD} "
+                        f"(stop={structural_stop:.2f})."
+                    ),
+                )
+        else:
             return OpenDecision(
-                direction=TradeDirection.BUY,
-                stop_distance=round(structural_stop, 2),
+                direction=TradeDirection.NONE,
                 reasoning=(
-                    f"Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
-                    f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback rejected above EMA {FAST_PERIOD} "
-                    f"(stop={structural_stop:.2f})."
-                ),
-            )
-
-        # Bearish entry: downtrending slow EMA, falling fast EMA, stacked bearish EMAs,
-        # genuine bounce into EMA 10/30 zone over the last few bars, followed by a bearish
-        # rejection close back below EMA 10 (instead of shorting the bottom of a drop).
-        fast_falling = fast < fast_prev and fast < fast_ref
-        touched_pullback_zone_short = max(recent_highs) >= fast and max(recent_highs) <= (slow + atr * 0.25)
-        rejected_downward = close <= fast and close < open_price and close < close_prev
-        not_stretched_short = (med - close) <= (atr * params["MAX_STRETCH_FROM_MED_ATR"])
-        if (
-            -slope_delta >= min_slope
-            and fast_falling
-            and has_spread
-            and fast < med < slow
-            and touched_pullback_zone_short
-            and rejected_downward
-            and not_stretched_short
-        ):
-            # Place stop beyond the recent bounce swing high and clear of EMA 90 resistance.
-            structural_stop = max(
-                max(recent_highs) - close + (atr * 0.5),
-                slow - close + (atr * params["SLOW_EMA_STOP_BUFFER_ATR"]),
-                atr * params["ATR_STOP_MULTIPLIER"],
-                params["MIN_STOP_DISTANCE"],
-            )
-            _ACTIVE_STOP_DISTANCE = structural_stop
-            _ACTIVE_PEAK_FAVORABLE = 0.0
-            _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
-            return OpenDecision(
-                direction=TradeDirection.SELL,
-                stop_distance=round(structural_stop, 2),
-                reasoning=(
-                    f"Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
-                    f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce rejected below EMA {FAST_PERIOD} "
-                    f"(stop={structural_stop:.2f})."
+                    f"Minimum EMA slope not reached: slope_delta={slope_delta:.4f}, "
+                    f"min_slope={min_slope:.4f}."
                 ),
             )
 
