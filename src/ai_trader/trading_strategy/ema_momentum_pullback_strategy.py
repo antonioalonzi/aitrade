@@ -48,12 +48,15 @@ DEFAULT_EPIC_PARAMS: dict[str, float] = {
 
 EPIC_PARAM_OVERRIDES: dict[str, dict[str, float]] = {
     "IX.D.SPTRD.DAILY.IP": {
+        "ATR_STOP_MULTIPLIER": 2.0,
         "TRAIL_START_ATR": 2.0,
         "TRAIL_PULLBACK_ATR": 1.25,
+
     },
     "IX.D.FTSE.DAILY.IP": {
+        "ATR_STOP_MULTIPLIER": 1.5,
         "TRAIL_START_ATR": 3.0,
-        "TRAIL_PULLBACK_ATR": 2.0,
+        "TRAIL_PULLBACK_ATR": 2.5,
     },
 }
 

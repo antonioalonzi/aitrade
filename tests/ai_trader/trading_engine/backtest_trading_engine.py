@@ -25,8 +25,8 @@ def test_trading_engine(
     real_market_data_repository: MarketDataRepository,
 ):
     # given
-    # epic = "IX.D.FTSE.DAILY.IP"
-    epic = "IX.D.SPTRD.DAILY.IP"
+    epic = "IX.D.FTSE.DAILY.IP"
+    # epic = "IX.D.SPTRD.DAILY.IP"
 
     from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
     to_dt = datetime.fromisoformat("2026-12-03T21:40:05+00")
