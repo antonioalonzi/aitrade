@@ -7,7 +7,13 @@ import pandas as pd
 from ai_data_downloader.market_data.market_data_repository import MarketDataRepository
 from ai_trader.trade.trade import Trade
 from ai_trader.trade.trade_repository import TradeRepository
-from ai_trader.trading_strategy.strategy import CloseStrategy, OpenStrategy, CloseDecision, TradeDirection
+from ai_trader.trading_strategy.strategy import (
+    CloseDecision,
+    CloseStrategy,
+    OpenDecision,
+    OpenStrategy,
+    TradeDirection,
+)
 from ai_trader.trading_platform.ig_trading_client import IGTradingClient
 from ai_trader.trading_utils.market_times import only_open_epics, is_epic_open
 
@@ -155,7 +161,7 @@ class Trader:
             return open_later_epics
 
 
-    def _enter_the_market(self, epic: str, recommendation: OpenPositionRecommendation, last_ticks):
+    def _enter_the_market(self, epic: str, recommendation: OpenDecision, last_ticks):
         balance = self.ig_trading_client.fetch_account_balance()
         logger.info(f"Available Balance is: {balance}")
 
