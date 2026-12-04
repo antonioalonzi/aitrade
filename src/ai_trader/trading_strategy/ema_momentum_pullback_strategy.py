@@ -276,11 +276,11 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         if series is None:
             return CloseDecision(should_close=False, reasoning="Insufficient candle/EMA data.")
 
-        close = _finite(candles["close"].iloc[-1])
+        close_price = _finite(candles["close"].iloc[-1])
         previous_close = _finite(candles["close"].iloc[-2]) if len(candles) > 1 else None
-        low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close
-        high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close
-        if close is None:
+        low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close_price
+        high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close_price
+        if close_price is None:
             return CloseDecision(should_close=False, reasoning="Missing close price.")
 
         fast = series[FAST_PERIOD][-1]
@@ -308,50 +308,56 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
 
         if is_long:
             # 1. Internal hard stop-loss check (using intrabar low if available, else close).
-            worst_price = low if low is not None else close
+            worst_price = low if low is not None else close_price
             if entry_price is not None and (entry_price - worst_price) >= stop_distance:
                 _clear_active_trade_state()
                 _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
-                return CloseDecision(
-                    should_close=True,
-                    reasoning=(
+                return _close_decision(
+                    open_trade,
+                    True,
+                    (
                         f"Stop-loss exit long: adverse move {(entry_price - worst_price):.2f} "
                         f">= stop_distance {stop_distance:.2f}."
                     ),
+                    close_price,
                 )
 
             # 2. Trailing-profit ratchet.
             if entry_price is not None:
-                favorable = max(0.0, close - entry_price)
+                favorable = max(0.0, close_price - entry_price)
                 _ACTIVE_PEAK_FAVORABLE = max(_ACTIVE_PEAK_FAVORABLE, favorable)
                 if _ACTIVE_PEAK_FAVORABLE >= trail_start and (_ACTIVE_PEAK_FAVORABLE - favorable) >= trail_giveback:
                     peak_snapshot = _ACTIVE_PEAK_FAVORABLE
                     _clear_active_trade_state()
                     _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
-                    return CloseDecision(
-                        should_close=True,
-                        reasoning=f"Trailing exit long: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
+                    return _close_decision(
+                        open_trade,
+                        True,
+                        f"Trailing exit long: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
+                        close_price,
                     )
 
             # 3. Structural exit: either 10 EMA is below 30 EMA while price closes below 30 EMA
             # (state-based, not requiring single-bar cross coincidence), or price breaks below 90 EMA.
-            ema_10_30_break = fast < med and close < med
+            ema_10_30_break = fast < med and close_price < med
             ema_90_break = (
                 previous_close is not None
                 and slow_prev is not None
                 and previous_close >= slow_prev
-                and close < slow
+                and close_price < slow
             )
             if ema_10_30_break or ema_90_break:
                 _clear_active_trade_state()
                 _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
-                return CloseDecision(
-                    should_close=True,
-                    reasoning=(
+                return _close_decision(
+                    open_trade,
+                    True,
+                    (
                         f"Close long: trend structure broken "
                         f"(EMA {FAST_PERIOD}<{MEDIUM_PERIOD} with close below EMA {MEDIUM_PERIOD}: "
                         f"{ema_10_30_break}; break below EMA {SLOW_PERIOD}: {ema_90_break})."
                     ),
+                    close_price,
                 )
 
             adverse_move = entry_price - worst_price if entry_price is not None else None
@@ -361,9 +367,10 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                 and _ACTIVE_PEAK_FAVORABLE >= trail_start
                 and giveback >= trail_giveback
             )
-            return CloseDecision(
-                should_close=False,
-                reasoning=(
+            return _close_decision(
+                open_trade,
+                False,
+                (
                     f"Holding long: stop_hit={adverse_move is not None and adverse_move >= stop_distance} "
                     f"(entry={entry_price}, worst_price={worst_price:.4f}, "
                     f"adverse_move={adverse_move}, stop_distance={stop_distance:.4f}); "
@@ -372,59 +379,66 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     f"peak_favorable={_ACTIVE_PEAK_FAVORABLE:.4f}, giveback={giveback}, "
                     f"trail_start={trail_start:.4f}, trail_giveback={trail_giveback:.4f}); "
                     f"ema_10_30_break={ema_10_30_break}, ema_90_break={ema_90_break}; "
-                    f"close={close:.4f}, EMA{FAST_PERIOD}={fast:.4f}, "
+                    f"close={close_price:.4f}, EMA{FAST_PERIOD}={fast:.4f}, "
                     f"EMA{MEDIUM_PERIOD}={med:.4f}, EMA{SLOW_PERIOD}={slow:.4f}, "
                     f"previous_close={previous_close}, previous_EMA{SLOW_PERIOD}={slow_prev}, "
                     f"ATR={atr:.4f}."
-                )
+                ),
+                close_price,
             )
 
         if is_short:
             # 1. Internal hard stop-loss check (using intrabar high if available, else close).
-            worst_price = high if high is not None else close
+            worst_price = high if high is not None else close_price
             if entry_price is not None and (worst_price - entry_price) >= stop_distance:
                 _clear_active_trade_state()
                 _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
-                return CloseDecision(
-                    should_close=True,
-                    reasoning=(
+                return _close_decision(
+                    open_trade,
+                    True,
+                    (
                         f"Stop-loss exit short: adverse move {(worst_price - entry_price):.2f} "
                         f">= stop_distance {stop_distance:.2f}."
                     ),
+                    close_price,
                 )
 
             # 2. Trailing-profit ratchet.
             if entry_price is not None:
-                favorable = max(0.0, entry_price - close)
+                favorable = max(0.0, entry_price - close_price)
                 _ACTIVE_PEAK_FAVORABLE = max(_ACTIVE_PEAK_FAVORABLE, favorable)
                 if _ACTIVE_PEAK_FAVORABLE >= trail_start and (_ACTIVE_PEAK_FAVORABLE - favorable) >= trail_giveback:
                     peak_snapshot = _ACTIVE_PEAK_FAVORABLE
                     _clear_active_trade_state()
                     _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
-                    return CloseDecision(
-                        should_close=True,
-                        reasoning=f"Trailing exit short: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
+                    return _close_decision(
+                        open_trade,
+                        True,
+                        f"Trailing exit short: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
+                        close_price,
                     )
 
             # 3. Structural exit: either 10 EMA is above 30 EMA while price closes above 30 EMA
             # (state-based, not requiring single-bar cross coincidence), or price breaks above 90 EMA.
-            ema_10_30_break = fast > med and close > med
+            ema_10_30_break = fast > med and close_price > med
             ema_90_break = (
                 previous_close is not None
                 and slow_prev is not None
                 and previous_close <= slow_prev
-                and close > slow
+                and close_price > slow
             )
             if ema_10_30_break or ema_90_break:
                 _clear_active_trade_state()
                 _LAST_CLOSE_BY_EPIC[open_trade.epic] = now
-                return CloseDecision(
-                    should_close=True,
-                    reasoning=(
+                return _close_decision(
+                    open_trade,
+                    True,
+                    (
                         f"Close short: trend structure broken "
                         f"(EMA {FAST_PERIOD}>{MEDIUM_PERIOD} with close above EMA {MEDIUM_PERIOD}: "
                         f"{ema_10_30_break}; break above EMA {SLOW_PERIOD}: {ema_90_break})."
                     ),
+                    close_price,
                 )
 
             adverse_move = worst_price - entry_price if entry_price is not None else None
@@ -434,9 +448,10 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                 and _ACTIVE_PEAK_FAVORABLE >= trail_start
                 and giveback >= trail_giveback
             )
-            return CloseDecision(
-                should_close=False,
-                reasoning=(
+            return _close_decision(
+                open_trade,
+                False,
+                (
                     f"Holding short: stop_hit={adverse_move is not None and adverse_move >= stop_distance} "
                     f"(entry={entry_price}, worst_price={worst_price:.4f}, "
                     f"adverse_move={adverse_move}, stop_distance={stop_distance:.4f}); "
@@ -445,22 +460,38 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     f"peak_favorable={_ACTIVE_PEAK_FAVORABLE:.4f}, giveback={giveback}, "
                     f"trail_start={trail_start:.4f}, trail_giveback={trail_giveback:.4f}); "
                     f"ema_10_30_break={ema_10_30_break}, ema_90_break={ema_90_break}; "
-                    f"close={close:.4f}, EMA{FAST_PERIOD}={fast:.4f}, "
+                    f"close={close_price:.4f}, EMA{FAST_PERIOD}={fast:.4f}, "
                     f"EMA{MEDIUM_PERIOD}={med:.4f}, EMA{SLOW_PERIOD}={slow:.4f}, "
                     f"previous_close={previous_close}, previous_EMA{SLOW_PERIOD}={slow_prev}, "
                     f"ATR={atr:.4f}."
-                )
+                ),
+                close_price,
             )
 
         return CloseDecision(
             should_close=False,
             reasoning=(
                 f"Cannot evaluate close conditions for unsupported trade direction "
-                f"{open_trade.direction!r}; close={close:.4f}, "
+                f"{open_trade.direction!r}; close_price={close_price:.4f}, "
                 f"EMA{FAST_PERIOD}={fast:.4f}, EMA{MEDIUM_PERIOD}={med:.4f}, "
                 f"EMA{SLOW_PERIOD}={slow:.4f}."
             ),
         )
+
+
+def _close_decision(
+        open_trade: Trade,
+        should_close: bool,
+        reasoning: str,
+        current_price: float
+) -> CloseDecision:
+    profit = open_trade.calculate_profit_and_loss(current_price)
+    status = f"Profit: {profit:.2f}, Current price: {current_price:.2f}."
+
+    return CloseDecision(
+        should_close=should_close,
+        reasoning=f"{reasoning} {status}",
+    )
 
 
 def _clear_active_trade_state() -> None:
