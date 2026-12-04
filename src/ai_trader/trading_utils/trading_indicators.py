@@ -83,3 +83,15 @@ def window_exponential_average(df: pd.DataFrame, span: int, tail: int = 0) -> li
     ema = df["close"].ewm(span=span, adjust=False).mean()
     series = ema if tail <= 0 else ema.tail(tail)
     return series.round(2).tolist()
+
+
+def range_abs(df: pd.DataFrame, period: int = 14, tail: int = 0) -> list[float]:
+    if df.empty:
+        return [] if tail <= 0 else [0.0] * tail
+
+    rolling_max = df["high"].rolling(window=period, min_periods=1).max()
+    rolling_min = df["low"].rolling(window=period, min_periods=1).min()
+    spread_abs = (rolling_max - rolling_min).abs()
+
+    series = spread_abs if tail <= 0 else spread_abs.tail(tail)
+    return series.round(2).tolist()
