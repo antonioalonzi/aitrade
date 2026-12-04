@@ -76,7 +76,7 @@ class Trader:
                         close_recommendation = self.ai_close_strategy.evaluate(
                             market_data, open_position, open_trade
                         )
-                        logger.info(f"CloseRecommendation: {close_recommendation}")
+                        logger.info(f"CloseRecommendation for {open_position['epic']}: {close_recommendation}")
 
                     if close_recommendation.should_close:
                         self._exit_the_market(open_position, close_recommendation.reasoning or '-')
@@ -94,7 +94,7 @@ class Trader:
             for epic in tradable_epics:
                 market_data = self.market_data_repository.get_latest_market_data(epic, 1, self._now())
                 trading_recommendation = self.ai_open_strategy.evaluate(market_data, epic)
-                logger.info(f"OpenRecommendation: {trading_recommendation}")
+                logger.info(f"OpenRecommendation for {epic}: {trading_recommendation}")
                 if trading_recommendation and trading_recommendation.direction != TradeDirection.NONE:
                     trading_recommendations.append({"epic": epic, "recommendation": trading_recommendation})
 
