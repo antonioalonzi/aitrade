@@ -10,9 +10,17 @@ from ai_trader.openai.openai_client import OpenAIClient
 from ai_trader.trade.trade_repository import TradeRepository
 from ai_trader.trader.trader import Trader
 from ai_trader.trading_strategy.ai_strategy import AiOpenStrategy, AiCloseStrategy
+from ai_trader.trading_strategy.aligned_ema_crossover_strategy import AlignedEmaCrossoverOpenStrategy, \
+    AlignedEmaCrossoverCloseStrategy
+from ai_trader.trading_strategy.donchian_breakout_strategy import DonchianBreakoutCloseStrategy, \
+    DonchianBreakoutOpenStrategy
 from ai_trader.trading_strategy.ema_momentum_pullback_strategy import (
     EmaMomentumPullbackCloseStrategy,
     EmaMomentumPullbackOpenStrategy,
+)
+from ai_trader.trading_strategy.atr_squeeze_backout_strategy import (
+    AtrSqueezeBreakoutCloseStrategy,
+    AtrSqueezeBreakoutOpenStrategy,
 )
 from ai_trader.trading_utils.market_times import is_epic_open
 
@@ -25,11 +33,11 @@ def test_trading_engine(
     real_market_data_repository: MarketDataRepository,
 ):
     # given
-    epic = "IX.D.FTSE.DAILY.IP"
-    # epic = "IX.D.SPTRD.DAILY.IP"
+    # epic = "IX.D.FTSE.DAILY.IP"
+    epic = "IX.D.SPTRD.DAILY.IP"
 
     from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
-    to_dt = datetime.fromisoformat("2026-12-03T21:40:05+00")
+    to_dt = datetime.fromisoformat("2026-12-09T21:40:05+00")
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
@@ -48,6 +56,15 @@ def test_trading_engine(
 
     open_strategy_bean = EmaMomentumPullbackOpenStrategy()
     close_strategy_bean = EmaMomentumPullbackCloseStrategy()
+
+    # open_strategy_bean = AtrSqueezeBreakoutOpenStrategy()
+    # close_strategy_bean = AtrSqueezeBreakoutCloseStrategy()
+
+    # open_strategy_bean = DonchianBreakoutOpenStrategy()
+    # close_strategy_bean = DonchianBreakoutCloseStrategy()
+
+    # open_strategy_bean = AlignedEmaCrossoverOpenStrategy()
+    # close_strategy_bean = AlignedEmaCrossoverCloseStrategy()
 
     trader = Trader(
         open_strategy_bean,
