@@ -85,7 +85,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         if market_data.empty:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Insufficient candle/EMA data.",
+                reasoning=f"{type(self).__name__}: Insufficient candle/EMA data.",
             )
 
         now = market_data_datetime(market_data)
@@ -98,7 +98,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         if last_close is not None and (now - last_close) < timedelta(minutes=cooldown_minutes):
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Cooldown active after recent trade [last_close={last_close}].",
+                reasoning=f"{type(self).__name__}: Cooldown active after recent trade [last_close={last_close}].",
             )
 
         # Compute EMAs/ATR on mid-price (`avg_bid_offer`).
@@ -107,7 +107,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         if series is None or len(candles) < PULLBACK_LOOKBACK + 2:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Insufficient candle/EMA data.",
+                reasoning=f"{type(self).__name__}: Insufficient candle/EMA data.",
             )
 
         fast_ref = series[FAST_PERIOD][-1 - FAST_SLOPE_LOOKBACK]
@@ -125,7 +125,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         if None in (open_price, close_prev, close, low, high, atr):
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing OHLC or ATR data.",
+                reasoning=f"{type(self).__name__}: Missing OHLC or ATR data.",
             )
 
         # Recent pullback window (last N completed/current bars) to verify price actually
@@ -135,7 +135,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
         if any(v is None for v in recent_lows) or any(v is None for v in recent_highs):
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing recent high/low window data.",
+                reasoning=f"{type(self).__name__}: Missing recent high/low window data.",
             )
 
         slope_delta = slow - slow_ref
@@ -172,7 +172,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                     direction=TradeDirection.BUY,
                     stop_distance=round(structural_stop, 2),
                     reasoning=(
-                        f"Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
+                        f"{type(self).__name__}: Long: EMA {SLOW_PERIOD} rising (+{slope_delta:.2f}), EMA {FAST_PERIOD} rising, "
                         f"{FAST_PERIOD}>{MEDIUM_PERIOD}>{SLOW_PERIOD}, pullback rejected above EMA {FAST_PERIOD} "
                         f"(stop={structural_stop:.2f})."
                     ),
@@ -181,7 +181,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                 return OpenDecision(
                     direction=TradeDirection.NONE,
                     reasoning=(
-                        f"Long slope met but pullback setup conditions failed: "
+                        f"{type(self).__name__}: Long slope met but pullback setup conditions failed: "
                         f"fast_rising={fast_rising}, has_spread={has_spread}, "
                         f"ema_stack={fast > med > slow}, "
                         f"touched_pullback_zone={touched_pullback_zone_long}, "
@@ -223,7 +223,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                     direction=TradeDirection.SELL,
                     stop_distance=round(structural_stop, 2),
                     reasoning=(
-                        f"Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
+                        f"{type(self).__name__}: Short: EMA {SLOW_PERIOD} falling ({slope_delta:.2f}), EMA {FAST_PERIOD} falling, "
                         f"{FAST_PERIOD}<{MEDIUM_PERIOD}<{SLOW_PERIOD}, bounce rejected below EMA {FAST_PERIOD} "
                         f"(stop={structural_stop:.2f})."
                     ),
@@ -232,7 +232,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
                 return OpenDecision(
                     direction=TradeDirection.NONE,
                     reasoning=(
-                        f"Short slope met but pullback setup conditions failed: "
+                        f"{type(self).__name__}: Short slope met but pullback setup conditions failed: "
                         f"fast_falling={fast_falling}, has_spread={has_spread}, "
                         f"ema_stack={fast < med < slow}, "
                         f"touched_pullback_zone={touched_pullback_zone_short}, "
@@ -248,7 +248,7 @@ class EmaMomentumPullbackOpenStrategy(OpenStrategy):
             return OpenDecision(
                 direction=TradeDirection.NONE,
                 reasoning=(
-                    f"Minimum EMA slope not reached: slope_delta={slope_delta:.4f}, "
+                    f"{type(self).__name__}: Minimum EMA slope not reached: slope_delta={slope_delta:.4f}, "
                     f"min_slope={min_slope:.4f}."
                 ),
             )
@@ -266,7 +266,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         global _ACTIVE_STOP_DISTANCE, _ACTIVE_PEAK_FAVORABLE
 
         if market_data.empty:
-            return CloseDecision(should_close=False, reasoning="Insufficient candle/EMA data.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Insufficient candle/EMA data.")
 
         now = market_data_datetime(market_data)
         params = _params_for_epic(open_trade.epic)
@@ -274,14 +274,14 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         candles = trading_utils.avg_bid_offer(market_data)
         series = _ema_series(candles)
         if series is None:
-            return CloseDecision(should_close=False, reasoning="Insufficient candle/EMA data.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Insufficient candle/EMA data.")
 
         close_price = _finite(candles["close"].iloc[-1])
         previous_close = _finite(candles["close"].iloc[-2]) if len(candles) > 1 else None
         low = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close_price
         high = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close_price
         if close_price is None:
-            return CloseDecision(should_close=False, reasoning="Missing close price.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Missing close price.")
 
         fast = series[FAST_PERIOD][-1]
         med = series[MEDIUM_PERIOD][-1]
@@ -316,7 +316,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     open_trade,
                     True,
                     (
-                        f"Stop-loss exit long: adverse move {(entry_price - worst_price):.2f} "
+                        f"{type(self).__name__}: Stop-loss exit long: adverse move {(entry_price - worst_price):.2f} "
                         f">= stop_distance {stop_distance:.2f}."
                     ),
                     close_price,
@@ -333,7 +333,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     return _close_decision(
                         open_trade,
                         True,
-                        f"Trailing exit long: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
+                        f"{type(self).__name__}: Trailing exit long: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
                         close_price,
                     )
 
@@ -353,7 +353,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     open_trade,
                     True,
                     (
-                        f"Close long: trend structure broken "
+                        f"{type(self).__name__}: Close long: trend structure broken "
                         f"(EMA {FAST_PERIOD}<{MEDIUM_PERIOD} with close below EMA {MEDIUM_PERIOD}: "
                         f"{ema_10_30_break}; break below EMA {SLOW_PERIOD}: {ema_90_break})."
                     ),
@@ -371,7 +371,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                 open_trade,
                 False,
                 (
-                    f"Holding long: stop_hit={adverse_move is not None and adverse_move >= stop_distance} "
+                    f"{type(self).__name__}: Holding long: stop_hit={adverse_move is not None and adverse_move >= stop_distance} "
                     f"(entry={entry_price}, worst_price={worst_price:.4f}, "
                     f"adverse_move={adverse_move}, stop_distance={stop_distance:.4f}); "
                     f"trailing_exit={trailing_exit} "
@@ -397,7 +397,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     open_trade,
                     True,
                     (
-                        f"Stop-loss exit short: adverse move {(worst_price - entry_price):.2f} "
+                        f"{type(self).__name__}: Stop-loss exit short: adverse move {(worst_price - entry_price):.2f} "
                         f">= stop_distance {stop_distance:.2f}."
                     ),
                     close_price,
@@ -414,7 +414,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     return _close_decision(
                         open_trade,
                         True,
-                        f"Trailing exit short: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
+                        f"{type(self).__name__}: Trailing exit short: peak +{peak_snapshot:.2f}, current +{favorable:.2f}.",
                         close_price,
                     )
 
@@ -434,7 +434,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                     open_trade,
                     True,
                     (
-                        f"Close short: trend structure broken "
+                        f"{type(self).__name__}: Close short: trend structure broken "
                         f"(EMA {FAST_PERIOD}>{MEDIUM_PERIOD} with close above EMA {MEDIUM_PERIOD}: "
                         f"{ema_10_30_break}; break above EMA {SLOW_PERIOD}: {ema_90_break})."
                     ),
@@ -452,7 +452,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
                 open_trade,
                 False,
                 (
-                    f"Holding short: stop_hit={adverse_move is not None and adverse_move >= stop_distance} "
+                    f"{type(self).__name__}: Holding short: stop_hit={adverse_move is not None and adverse_move >= stop_distance} "
                     f"(entry={entry_price}, worst_price={worst_price:.4f}, "
                     f"adverse_move={adverse_move}, stop_distance={stop_distance:.4f}); "
                     f"trailing_exit={trailing_exit} "
@@ -471,7 +471,7 @@ class EmaMomentumPullbackCloseStrategy(CloseStrategy):
         return CloseDecision(
             should_close=False,
             reasoning=(
-                f"Cannot evaluate close conditions for unsupported trade direction "
+                f"{type(self).__name__}: Cannot evaluate close conditions for unsupported trade direction "
                 f"{open_trade.direction!r}; close_price={close_price:.4f}, "
                 f"EMA{FAST_PERIOD}={fast:.4f}, EMA{MEDIUM_PERIOD}={med:.4f}, "
                 f"EMA{SLOW_PERIOD}={slow:.4f}."

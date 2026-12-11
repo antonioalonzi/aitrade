@@ -70,7 +70,7 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
         if market_data.empty:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Empty market data.",
+                reasoning=f"{type(self).__name__}: Empty market data.",
             )
 
         now = market_data_datetime(market_data)
@@ -81,14 +81,14 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
         if _TRADES_TODAY_BY_EPIC.get(day_key, 0) >= max_trades:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Daily trade cap ({max_trades}) reached for {epic}.",
+                reasoning=f"{type(self).__name__}: Daily trade cap ({max_trades}) reached for {epic}.",
             )
 
         max_losses = int(params["MAX_CONSECUTIVE_LOSSES_DAY"])
         if _CONSECUTIVE_LOSSES_TODAY_BY_EPIC.get(day_key, 0) >= max_losses:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Daily consecutive-loss cap ({max_losses}) reached for {epic}.",
+                reasoning=f"{type(self).__name__}: Daily consecutive-loss cap ({max_losses}) reached for {epic}.",
             )
 
         cooldown = timedelta(minutes=params["COOLDOWN_MINUTES"])
@@ -96,7 +96,7 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
         if last_close is not None and (now - last_close) < cooldown:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Cooldown active until {last_close + cooldown}.",
+                reasoning=f"{type(self).__name__}: Cooldown active until {last_close + cooldown}.",
             )
 
         candles = trading_utils.avg_bid_offer(market_data)
@@ -107,13 +107,13 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
         if len(candles) < min_bars:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Insufficient candles ({len(candles)} < {min_bars}).",
+                reasoning=f"{type(self).__name__}: Insufficient candles ({len(candles)} < {min_bars}).",
             )
 
         if "high" not in candles.columns or "low" not in candles.columns or "close" not in candles.columns:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing required OHLC columns.",
+                reasoning=f"{type(self).__name__}: Missing required OHLC columns.",
             )
 
         prev_close = _finite(candles["close"].iloc[-2])
@@ -131,7 +131,7 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
         ):
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing or non-finite price/EMA values.",
+                reasoning=f"{type(self).__name__}: Missing or non-finite price/EMA values.",
             )
 
         upper_channel = max(prior_highs)  # type: ignore[arg-type]
@@ -151,6 +151,7 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
                 direction=TradeDirection.BUY,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"Donchian breakout LONG: close={close_px:.2f} > {entry_period}-high={upper_channel:.2f} "
                     f"and > EMA{ema_period}={ema_val:.2f} (stop={stop_dist:.2f})."
                 ),
@@ -164,6 +165,7 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
                 direction=TradeDirection.SELL,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"Donchian breakout SHORT: close={close_px:.2f} < {entry_period}-low={lower_channel:.2f} "
                     f"and < EMA{ema_period}={ema_val:.2f} (stop={stop_dist:.2f})."
                 ),
@@ -172,6 +174,7 @@ class DonchianBreakoutOpenStrategy(OpenStrategy):
         return OpenDecision(
             direction=TradeDirection.NONE,
             reasoning=(
+                f"{type(self).__name__}: "
                 f"No breakout: close={close_px:.2f}, channel=[{lower_channel:.2f}, {upper_channel:.2f}], "
                 f"EMA{ema_period}={ema_val:.2f}."
             ),
@@ -188,20 +191,20 @@ class DonchianBreakoutCloseStrategy(CloseStrategy):
         open_trade: Trade,
     ) -> CloseDecision:
         if market_data.empty:
-            return CloseDecision(should_close=False, reasoning="Empty market data.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Empty market data.")
 
         now = market_data_datetime(market_data)
         params = _params_for_epic(open_trade.epic)
         candles = trading_utils.avg_bid_offer(market_data)
         exit_period = int(params["EXIT_CHANNEL_PERIOD"])
         if len(candles) < exit_period + 1:
-            return CloseDecision(should_close=False, reasoning="Insufficient candles for exit channel.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Insufficient candles for exit channel.")
 
         close_px = _finite(candles["close"].iloc[-1])
         low_px = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close_px
         high_px = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close_px
         if close_px is None:
-            return CloseDecision(should_close=False, reasoning="Missing close price.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Missing close price.")
 
         entry_px = _finite(
             getattr(open_trade, "open_price", None)
@@ -233,19 +236,19 @@ class DonchianBreakoutCloseStrategy(CloseStrategy):
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Stop-loss LONG: adverse={(entry_px - worst):.2f} >= {stop_dist:.2f}.",
+                    f"{type(self).__name__}: Stop-loss LONG: adverse={(entry_px - worst):.2f} >= {stop_dist:.2f}.",
                     close_px,
                 )
             if exit_low is not None and close_px < exit_low:
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Channel exit LONG: close={close_px:.2f} < {exit_period}-low={exit_low:.2f}.",
+                    f"{type(self).__name__}: Channel exit LONG: close={close_px:.2f} < {exit_period}-low={exit_low:.2f}.",
                     close_px,
                 )
             return _hold_decision(
                 open_trade,
-                f"Holding LONG: close={close_px:.2f}, exit_{exit_period}L={exit_low}, stop={stop_dist:.2f}.",
+                f"{type(self).__name__}: Holding LONG: close={close_px:.2f}, exit_{exit_period}L={exit_low}, stop={stop_dist:.2f}.",
                 close_px,
             )
 
@@ -255,25 +258,25 @@ class DonchianBreakoutCloseStrategy(CloseStrategy):
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Stop-loss SHORT: adverse={(worst - entry_px):.2f} >= {stop_dist:.2f}.",
+                    f"{type(self).__name__}: Stop-loss SHORT: adverse={(worst - entry_px):.2f} >= {stop_dist:.2f}.",
                     close_px,
                 )
             if exit_high is not None and close_px > exit_high:
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Channel exit SHORT: close={close_px:.2f} > {exit_period}-high={exit_high:.2f}.",
+                    f"{type(self).__name__}: Channel exit SHORT: close={close_px:.2f} > {exit_period}-high={exit_high:.2f}.",
                     close_px,
                 )
             return _hold_decision(
                 open_trade,
-                f"Holding SHORT: close={close_px:.2f}, exit_{exit_period}H={exit_high}, stop={stop_dist:.2f}.",
+                f"{type(self).__name__}: Holding SHORT: close={close_px:.2f}, exit_{exit_period}H={exit_high}, stop={stop_dist:.2f}.",
                 close_px,
             )
 
         return CloseDecision(
             should_close=False,
-            reasoning=f"Unsupported trade direction: {open_trade.direction!r}.",
+            reasoning=f"{type(self).__name__}: Unsupported trade direction: {open_trade.direction!r}.",
         )
 
 

@@ -70,7 +70,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         if market_data.empty:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Empty market data.",
+                reasoning=f"{type(self).__name__}: Empty market data.",
             )
 
         now = market_data_datetime(market_data)
@@ -81,14 +81,14 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         if _TRADES_TODAY_BY_EPIC.get(day_key, 0) >= max_trades:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Daily trade cap ({max_trades}) reached for {epic}.",
+                reasoning=f"{type(self).__name__}: Daily trade cap ({max_trades}) reached for {epic}.",
             )
 
         max_losses = int(params["MAX_CONSECUTIVE_LOSSES_DAY"])
         if _CONSECUTIVE_LOSSES_TODAY_BY_EPIC.get(day_key, 0) >= max_losses:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Daily consecutive-loss cap ({max_losses}) reached for {epic}.",
+                reasoning=f"{type(self).__name__}: Daily consecutive-loss cap ({max_losses}) reached for {epic}.",
             )
 
         cooldown = timedelta(minutes=params["COOLDOWN_MINUTES"])
@@ -96,7 +96,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         if last_close is not None and (now - last_close) < cooldown:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Cooldown active until {last_close + cooldown}.",
+                reasoning=f"{type(self).__name__}: Cooldown active until {last_close + cooldown}.",
             )
 
         candles = trading_utils.avg_bid_offer(market_data)
@@ -109,7 +109,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         if len(candles) < min_bars:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Insufficient candles ({len(candles)} < {min_bars}).",
+                reasoning=f"{type(self).__name__}: Insufficient candles ({len(candles)} < {min_bars}).",
             )
 
         fast_vals = _ema_tail(candles, fast_p, 2)
@@ -126,7 +126,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         ):
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing or non-finite EMA/close values.",
+                reasoning=f"{type(self).__name__}: Missing or non-finite EMA/close values.",
             )
 
         fast_prev, fast_now = fast_vals
@@ -156,6 +156,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
                 direction=TradeDirection.BUY,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"Bullish entry ({entry_trigger}) LONG: EMA{fast_p} ({fast_now:.2f}), "
                     f"EMA{med_p} ({med_now:.2f}), EMA{slow_p} ({slow_now:.2f}), stop={stop_dist:.2f}."
                 ),
@@ -178,6 +179,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
                 direction=TradeDirection.SELL,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"Bearish entry ({entry_trigger}) SHORT: EMA{fast_p} ({fast_now:.2f}), "
                     f"EMA{med_p} ({med_now:.2f}), EMA{slow_p} ({slow_now:.2f}), stop={stop_dist:.2f}."
                 ),
@@ -186,6 +188,7 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         return OpenDecision(
             direction=TradeDirection.NONE,
             reasoning=(
+                f"{type(self).__name__}: "
                 f"No trigger or alignment: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, "
                 f"EMA{med_p}={med_now:.2f}, EMA{slow_p}={slow_now:.2f}."
             ),
@@ -202,7 +205,7 @@ class AlignedEmaCrossoverCloseStrategy(CloseStrategy):
         open_trade: Trade,
     ) -> CloseDecision:
         if market_data.empty:
-            return CloseDecision(should_close=False, reasoning="Empty market data.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Empty market data.")
 
         now = market_data_datetime(market_data)
         params = _params_for_epic(open_trade.epic)
@@ -217,7 +220,7 @@ class AlignedEmaCrossoverCloseStrategy(CloseStrategy):
         high_px = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close_px
 
         if fast_vals is None or med_vals is None or close_px is None:
-            return CloseDecision(should_close=False, reasoning="Missing or non-finite EMA/close values.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Missing or non-finite EMA/close values.")
 
         fast_prev, fast_now = fast_vals
         med_prev, med_now = med_vals
@@ -247,19 +250,19 @@ class AlignedEmaCrossoverCloseStrategy(CloseStrategy):
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Stop-loss LONG: adverse={(entry_px - worst):.2f} >= {stop_dist:.2f}.",
+                    f"{type(self).__name__}: Stop-loss LONG: adverse={(entry_px - worst):.2f} >= {stop_dist:.2f}.",
                     close_px,
                 )
             if fast_prev >= med_prev and fast_now < med_now:
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Reverse cross exit LONG: EMA{fast_p} ({fast_now:.2f}) crossed below EMA{med_p} ({med_now:.2f}).",
+                    f"{type(self).__name__}: Reverse cross exit LONG: EMA{fast_p} ({fast_now:.2f}) crossed below EMA{med_p} ({med_now:.2f}).",
                     close_px,
                 )
             return _hold_decision(
                 open_trade,
-                f"Holding LONG: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, EMA{med_p}={med_now:.2f}, stop={stop_dist:.2f}.",
+                f"{type(self).__name__}: Holding LONG: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, EMA{med_p}={med_now:.2f}, stop={stop_dist:.2f}.",
                 close_px,
             )
 
@@ -269,25 +272,25 @@ class AlignedEmaCrossoverCloseStrategy(CloseStrategy):
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Stop-loss SHORT: adverse={(worst - entry_px):.2f} >= {stop_dist:.2f}.",
+                    f"{type(self).__name__}: Stop-loss SHORT: adverse={(worst - entry_px):.2f} >= {stop_dist:.2f}.",
                     close_px,
                 )
             if fast_prev <= med_prev and fast_now > med_now:
                 return _finalize_close(
                     open_trade,
                     now,
-                    f"Reverse cross exit SHORT: EMA{fast_p} ({fast_now:.2f}) crossed above EMA{med_p} ({med_now:.2f}).",
+                    f"{type(self).__name__}: Reverse cross exit SHORT: EMA{fast_p} ({fast_now:.2f}) crossed above EMA{med_p} ({med_now:.2f}).",
                     close_px,
                 )
             return _hold_decision(
                 open_trade,
-                f"Holding SHORT: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, EMA{med_p}={med_now:.2f}, stop={stop_dist:.2f}.",
+                f"{type(self).__name__}: Holding SHORT: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, EMA{med_p}={med_now:.2f}, stop={stop_dist:.2f}.",
                 close_px,
             )
 
         return CloseDecision(
             should_close=False,
-            reasoning=f"Unsupported trade direction: {open_trade.direction!r}.",
+            reasoning=f"{type(self).__name__}: Unsupported trade direction: {open_trade.direction!r}.",
         )
 
 

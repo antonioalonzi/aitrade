@@ -40,6 +40,7 @@ class AiOpenStrategy(OpenStrategy):
 
         if indicators:
             response.reasoning = 'indicators: ' + indicators + '\n\n' + (response.reasoning or '')
+        response.reasoning = f"{type(self).__name__}: {response.reasoning or ''}"
         return response
 
 
@@ -63,6 +64,7 @@ class AiCloseStrategy(CloseStrategy):
 
         if indicators:
             response.reasoning = 'indicators: ' + indicators + '\n\n' + (response.reasoning or '')
+        response.reasoning = f"{type(self).__name__}: {response.reasoning}"
         return response
 
 

@@ -82,7 +82,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if market_data.empty:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Empty market data.",
+                reasoning=f"{type(self).__name__}: Empty market data.",
             )
 
         now = market_data_datetime(market_data)
@@ -93,14 +93,14 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if _TRADES_TODAY_BY_EPIC.get(day_key, 0) >= max_trades:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Daily trade limit ({max_trades}) reached for {epic}.",
+                reasoning=f"{type(self).__name__}: Daily trade limit ({max_trades}) reached for {epic}.",
             )
 
         max_losses = int(params["MAX_CONSECUTIVE_LOSSES_DAY"])
         if _CONSECUTIVE_LOSSES_TODAY_BY_EPIC.get(day_key, 0) >= max_losses:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Daily consecutive loss stop ({max_losses}) reached for {epic}.",
+                reasoning=f"{type(self).__name__}: Daily consecutive loss stop ({max_losses}) reached for {epic}.",
             )
 
         cooldown = timedelta(minutes=params["COOLDOWN_MINUTES"])
@@ -108,7 +108,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if last_close is not None and (now - last_close) < cooldown:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"In cooldown until {last_close + cooldown}.",
+                reasoning=f"{type(self).__name__}: In cooldown until {last_close + cooldown}.",
             )
 
         candles = trading_utils.avg_bid_offer(market_data)
@@ -118,7 +118,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if len(candles) < required_bars:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"Need at least {required_bars} candles, got {len(candles)}.",
+                reasoning=f"{type(self).__name__}: Need at least {required_bars} candles, got {len(candles)}.",
             )
 
         open_px = _finite(candles["open"].iloc[-1]) if "open" in candles.columns else _finite(candles["close"].iloc[-2])
@@ -128,14 +128,14 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if None in (open_px, prev_close, close_px) or atr_series is None or len(atr_series) < 2:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing OHLC or ATR series.",
+                reasoning=f"{type(self).__name__}: Missing OHLC or ATR series.",
             )
 
         atr_now = atr_series[-1]
         if atr_now < params["MIN_ATR"] or atr_now <= 0:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"ATR {atr_now:.2f} below minimum {params['MIN_ATR']:.2f}.",
+                reasoning=f"{type(self).__name__}: ATR {atr_now:.2f} below minimum {params['MIN_ATR']:.2f}.",
             )
 
         # Check whether ATR compressed recently (within the last 5 bars) relative to rolling median ATR
@@ -144,7 +144,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if med_atr is None or med_atr <= 0:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Invalid rolling median ATR.",
+                reasoning=f"{type(self).__name__}: Invalid rolling median ATR.",
             )
 
         min_recent_atr = min(recent_atrs)
@@ -153,6 +153,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
             return OpenDecision(
                 direction=TradeDirection.NONE,
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"No volatility squeeze: min_recent_atr/med_atr={squeeze_ratio:.2f} "
                     f"> {params['ATR_SQUEEZE_RATIO']:.2f}."
                 ),
@@ -161,7 +162,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if "high" not in candles.columns or "low" not in candles.columns:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Missing high/low candle columns.",
+                reasoning=f"{type(self).__name__}: Missing high/low candle columns.",
             )
 
         prior_highs = [_finite(v) for v in candles["high"].iloc[-lookback - 1 : -1]]
@@ -169,7 +170,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         if any(v is None for v in prior_highs) or any(v is None for v in prior_lows):
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning="Non-finite high/low values in lookback range.",
+                reasoning=f"{type(self).__name__}: Non-finite high/low values in lookback range.",
             )
 
         range_high = max(prior_highs)  # type: ignore[arg-type]
@@ -189,6 +190,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
                 direction=TradeDirection.BUY,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"Squeeze breakout LONG: close={close_px:.2f} > range_high={range_high:.2f} "
                     f"(squeeze_ratio={squeeze_ratio:.2f}, atr={atr_now:.2f}, stop={stop_dist:.2f})."
                 ),
@@ -206,6 +208,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
                 direction=TradeDirection.SELL,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
+                    f"{type(self).__name__}: "
                     f"Squeeze breakout SHORT: close={close_px:.2f} < range_low={range_low:.2f} "
                     f"(squeeze_ratio={squeeze_ratio:.2f}, atr={atr_now:.2f}, stop={stop_dist:.2f})."
                 ),
@@ -214,6 +217,7 @@ class AtrSqueezeBreakoutOpenStrategy(OpenStrategy):
         return OpenDecision(
             direction=TradeDirection.NONE,
             reasoning=(
+                f"{type(self).__name__}: "
                 f"Squeeze active ({squeeze_ratio:.2f}), awaiting range breakout: "
                 f"range=[{range_low:.2f}, {range_high:.2f}], close={close_px:.2f}."
             ),
@@ -230,19 +234,19 @@ class AtrSqueezeBreakoutCloseStrategy(CloseStrategy):
         open_trade: Trade,
     ) -> CloseDecision:
         if market_data.empty:
-            return CloseDecision(should_close=False, reasoning="Empty market data.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Empty market data.")
 
         now = market_data_datetime(market_data)
         params = _params_for_epic(open_trade.epic)
         candles = trading_utils.avg_bid_offer(market_data)
         if candles.empty:
-            return CloseDecision(should_close=False, reasoning="Empty candles.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Empty candles.")
 
         close_px = _finite(candles["close"].iloc[-1])
         low_px = _finite(candles["low"].iloc[-1]) if "low" in candles.columns else close_px
         high_px = _finite(candles["high"].iloc[-1]) if "high" in candles.columns else close_px
         if close_px is None:
-            return CloseDecision(should_close=False, reasoning="Missing close price.")
+            return CloseDecision(should_close=False, reasoning=f"{type(self).__name__}: Missing close price.")
 
         entry_px = _finite(
             getattr(open_trade, "open_price", None)
@@ -264,7 +268,7 @@ class AtrSqueezeBreakoutCloseStrategy(CloseStrategy):
             return _close_and_record(
                 open_trade,
                 now,
-                f"Time exit after {int(params['MAX_HOLD_MINUTES'])}m.",
+                f"{type(self).__name__}: Time exit after {int(params['MAX_HOLD_MINUTES'])}m.",
                 close_px,
             )
 
@@ -281,7 +285,7 @@ class AtrSqueezeBreakoutCloseStrategy(CloseStrategy):
                 return _close_and_record(
                     open_trade,
                     now,
-                    f"Stop-loss LONG: adverse={(entry_px - worst):.2f} >= {stop_dist:.2f}.",
+                    f"{type(self).__name__}: Stop-loss LONG: adverse={(entry_px - worst):.2f} >= {stop_dist:.2f}.",
                     close_px,
                 )
             if entry_px is not None:
@@ -292,12 +296,12 @@ class AtrSqueezeBreakoutCloseStrategy(CloseStrategy):
                     return _close_and_record(
                         open_trade,
                         now,
-                        f"Trailing exit LONG: peak=+{peak_fav:.2f}, current=+{fav:.2f}.",
+                        f"{type(self).__name__}: Trailing exit LONG: peak=+{peak_fav:.2f}, current=+{fav:.2f}.",
                         close_px,
                     )
             return _hold_decision(
                 open_trade,
-                f"Holding LONG: close={close_px:.2f}, peak=+{peak_fav:.2f}, stop={stop_dist:.2f}.",
+                f"{type(self).__name__}: Holding LONG: close={close_px:.2f}, peak=+{peak_fav:.2f}, stop={stop_dist:.2f}.",
                 close_px,
             )
 
@@ -307,7 +311,7 @@ class AtrSqueezeBreakoutCloseStrategy(CloseStrategy):
                 return _close_and_record(
                     open_trade,
                     now,
-                    f"Stop-loss SHORT: adverse={(worst - entry_px):.2f} >= {stop_dist:.2f}.",
+                    f"{type(self).__name__}: Stop-loss SHORT: adverse={(worst - entry_px):.2f} >= {stop_dist:.2f}.",
                     close_px,
                 )
             if entry_px is not None:
@@ -318,18 +322,18 @@ class AtrSqueezeBreakoutCloseStrategy(CloseStrategy):
                     return _close_and_record(
                         open_trade,
                         now,
-                        f"Trailing exit SHORT: peak=+{peak_fav:.2f}, current=+{fav:.2f}.",
+                        f"{type(self).__name__}: Trailing exit SHORT: peak=+{peak_fav:.2f}, current=+{fav:.2f}.",
                         close_px,
                     )
             return _hold_decision(
                 open_trade,
-                f"Holding SHORT: close={close_px:.2f}, peak=+{peak_fav:.2f}, stop={stop_dist:.2f}.",
+                f"{type(self).__name__}: Holding SHORT: close={close_px:.2f}, peak=+{peak_fav:.2f}, stop={stop_dist:.2f}.",
                 close_px,
             )
 
         return CloseDecision(
             should_close=False,
-            reasoning=f"Unsupported trade direction: {open_trade.direction!r}.",
+            reasoning=f"{type(self).__name__}: Unsupported trade direction: {open_trade.direction!r}.",
         )
 
 
