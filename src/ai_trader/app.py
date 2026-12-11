@@ -16,6 +16,8 @@ from ai_trader.trade.trade_repository import TradeRepository
 from ai_trader.trader.trader import Trader
 from ai_trader.trading_platform.ig_trading_client import IGTradingClient
 from ai_trader.trading_strategy.ai_strategy import AiCloseStrategy, AiOpenStrategy
+from ai_trader.trading_strategy.aligned_ema_crossover_strategy import AlignedEmaCrossoverOpenStrategy, \
+    AlignedEmaCrossoverCloseStrategy
 from ai_trader.trading_strategy.ema_momentum_pullback_strategy import EmaMomentumPullbackOpenStrategy, EmaMomentumPullbackCloseStrategy
 from ai_trader.trading_strategy.strategy import OpenStrategy, CloseStrategy
 
@@ -113,19 +115,25 @@ def _build_open_ai_client(open_strategy: str, close_strategy: str) -> OpenAIClie
 
 
 def _build_open_strategy_bean(open_ai_client_bean: OpenAIClient | None, open_strategy: str, trader_config: dict[str, list[str] | float | int | str]) -> OpenStrategy:
-    if open_strategy == 'AiOpenStrategy' and open_ai_client_bean:
-        return AiOpenStrategy(open_ai_client_bean)
-    elif open_strategy == 'EmaMomentumPullbackOpenStrategy':
-        return EmaMomentumPullbackOpenStrategy()
+    match open_strategy:
+        case 'AiOpenStrategy' if open_ai_client_bean:
+            return AiOpenStrategy(open_ai_client_bean)
+        case 'AlignedEmaCrossoverOpenStrategy':
+            return AlignedEmaCrossoverOpenStrategy()
+        case 'EmaMomentumPullbackOpenStrategy':
+            return EmaMomentumPullbackOpenStrategy()
 
     raise ValueError(f"open_strategy {open_strategy} not supported!")
 
 
 def _build_close_strategy_bean(close_strategy: str, open_ai_client_bean: OpenAIClient | None, trader_config: dict[str, list[str] | float | int | str]) -> CloseStrategy:
-    if close_strategy == 'AiCloseStrategy' and open_ai_client_bean:
-        return AiCloseStrategy(open_ai_client_bean)
-    elif close_strategy == 'EmaMomentumPullbackCloseStrategy':
-        return EmaMomentumPullbackCloseStrategy()
+    match close_strategy:
+        case 'AiCloseStrategy' if open_ai_client_bean:
+            return AiCloseStrategy(open_ai_client_bean)
+        case 'AlignedEmaCrossoverCloseStrategy':
+            return AlignedEmaCrossoverCloseStrategy()
+        case 'EmaMomentumPullbackCloseStrategy':
+            return EmaMomentumPullbackCloseStrategy()
 
     raise ValueError(f"close_strategy {close_strategy} not supported!")
 

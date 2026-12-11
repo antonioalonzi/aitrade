@@ -36,8 +36,8 @@ def test_trading_engine(
     # epic = "IX.D.FTSE.DAILY.IP"
     epic = "IX.D.SPTRD.DAILY.IP"
 
-    from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
-    to_dt = datetime.fromisoformat("2026-12-09T21:40:05+00")
+    from_dt = datetime.fromisoformat("2026-12-07T08:00:05+00")
+    to_dt = datetime.fromisoformat("2026-12-10T21:40:05+00")
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
@@ -54,8 +54,8 @@ def test_trading_engine(
     # open_strategy_bean = AiOpenStrategy(openai_engine)
     # close_strategy_bean = AiCloseStrategy(openai_engine)
 
-    open_strategy_bean = EmaMomentumPullbackOpenStrategy()
-    close_strategy_bean = EmaMomentumPullbackCloseStrategy()
+    # open_strategy_bean = EmaMomentumPullbackOpenStrategy()
+    # close_strategy_bean = EmaMomentumPullbackCloseStrategy()
 
     # open_strategy_bean = AtrSqueezeBreakoutOpenStrategy()
     # close_strategy_bean = AtrSqueezeBreakoutCloseStrategy()
@@ -63,8 +63,8 @@ def test_trading_engine(
     # open_strategy_bean = DonchianBreakoutOpenStrategy()
     # close_strategy_bean = DonchianBreakoutCloseStrategy()
 
-    # open_strategy_bean = AlignedEmaCrossoverOpenStrategy()
-    # close_strategy_bean = AlignedEmaCrossoverCloseStrategy()
+    open_strategy_bean = AlignedEmaCrossoverOpenStrategy()
+    close_strategy_bean = AlignedEmaCrossoverCloseStrategy()
 
     trader = Trader(
         open_strategy_bean,
@@ -123,7 +123,9 @@ def test_trading_engine(
         if not is_epic_open(epic, current_dt):
             continue
 
-        logger.info(f"backtest_datetime: {current_dt}")
+        if open_position is None and current_dt.minute == 0:
+            logger.info(f"backtest_datetime: {current_dt}")
+
         trader._execute_trade_decision(open_position)
 
         trades = back_testing_trade_repository.get_all_trades()
