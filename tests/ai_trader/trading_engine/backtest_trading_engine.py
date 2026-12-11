@@ -36,7 +36,7 @@ def test_trading_engine(
     # epic = "IX.D.FTSE.DAILY.IP"
     epic = "IX.D.SPTRD.DAILY.IP"
 
-    from_dt = datetime.fromisoformat("2026-12-07T08:00:05+00")
+    from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
     to_dt = datetime.fromisoformat("2026-12-10T21:40:05+00")
 
     ig_trading_client = MagicMock()
@@ -122,9 +122,6 @@ def test_trading_engine(
 
         if not is_epic_open(epic, current_dt):
             continue
-
-        if open_position is None and current_dt.minute == 0:
-            logger.info(f"backtest_datetime: {current_dt}")
 
         trader._execute_trade_decision(open_position)
 

@@ -154,11 +154,15 @@ class Trader:
             return tradable_epics
 
         else:
+            # do not trade the last 30 minutes
             future_time = now + timedelta(minutes=30)
-            open_later_epics = only_open_epics(tradable_epics, future_time)
-            #for epic in set(tradable_epics) - set(open_later_epics):
-                # logger.info(f"Epic {epic} excluded: Market will close within the next 30 minutes.")
-            return open_later_epics
+            tradable_epics = only_open_epics(tradable_epics, future_time)
+
+            # do not trade the first 10 minutes
+            past_time = now - timedelta(minutes=10)
+            tradable_epics = only_open_epics(tradable_epics, past_time)
+
+            return tradable_epics
 
 
     def _enter_the_market(self, epic: str, recommendation: OpenDecision, last_ticks):
