@@ -64,7 +64,7 @@ def _params_for_epic(epic: str) -> dict[str, float]:
 
 
 class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
-    """Pure trend-following strategy on aligned EMA 10 / EMA 30 crossovers filtered by EMA 90."""
+    """Enters on EMA 10/30 crossovers or full 3-EMA alignment filtered by EMA 90."""
 
     def evaluate(self, market_data: pd.DataFrame, epic: str) -> OpenDecision:
         if market_data.empty:
@@ -139,40 +139,54 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
             else params["MIN_STOP_DISTANCE"]
         )
 
-        # Bullish crossover: EMA 10 crosses above EMA 30, aligned above EMA 90
+        # Bullish entry: EMA 10/30 cross up OR all 3 EMAs aligned bullishly
         crossed_up = fast_prev <= med_prev and fast_now > med_now
-        bullish_trend = fast_now > slow_now and med_now > slow_now and close_px > slow_now and slow_now >= slow_prev
-        if crossed_up and bullish_trend:
+        aligned_up = fast_now > med_now and med_now > slow_now
+        bullish_trend = (
+            fast_now > slow_now
+            and med_now > slow_now
+            and close_px > slow_now
+            and slow_now >= slow_prev
+        )
+        if (crossed_up or aligned_up) and bullish_trend:
+            entry_trigger = "cross+aligned" if (crossed_up and aligned_up) else ("cross" if crossed_up else "3-EMA aligned")
             _ACTIVE_STOP_BY_EPIC[epic] = stop_dist
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenDecision(
                 direction=TradeDirection.BUY,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
-                    f"Bullish EMA crossover LONG: EMA{fast_p} ({fast_now:.2f}) crossed above "
-                    f"EMA{med_p} ({med_now:.2f}) above EMA{slow_p} ({slow_now:.2f}), stop={stop_dist:.2f}."
+                    f"Bullish entry ({entry_trigger}) LONG: EMA{fast_p} ({fast_now:.2f}), "
+                    f"EMA{med_p} ({med_now:.2f}), EMA{slow_p} ({slow_now:.2f}), stop={stop_dist:.2f}."
                 ),
             )
 
-        # Bearish crossover: EMA 10 crosses below EMA 30, aligned below EMA 90
+        # Bearish entry: EMA 10/30 cross down OR all 3 EMAs aligned bearishly
         crossed_down = fast_prev >= med_prev and fast_now < med_now
-        bearish_trend = fast_now < slow_now and med_now < slow_now and close_px < slow_now and slow_now <= slow_prev
-        if crossed_down and bearish_trend:
+        aligned_down = fast_now < med_now and med_now < slow_now
+        bearish_trend = (
+            fast_now < slow_now
+            and med_now < slow_now
+            and close_px < slow_now
+            and slow_now <= slow_prev
+        )
+        if (crossed_down or aligned_down) and bearish_trend:
+            entry_trigger = "cross+aligned" if (crossed_down and aligned_down) else ("cross" if crossed_down else "3-EMA aligned")
             _ACTIVE_STOP_BY_EPIC[epic] = stop_dist
             _TRADES_TODAY_BY_EPIC[day_key] = _TRADES_TODAY_BY_EPIC.get(day_key, 0) + 1
             return OpenDecision(
                 direction=TradeDirection.SELL,
                 stop_distance=round(stop_dist, 2),
                 reasoning=(
-                    f"Bearish EMA crossover SHORT: EMA{fast_p} ({fast_now:.2f}) crossed below "
-                    f"EMA{med_p} ({med_now:.2f}) below EMA{slow_p} ({slow_now:.2f}), stop={stop_dist:.2f}."
+                    f"Bearish entry ({entry_trigger}) SHORT: EMA{fast_p} ({fast_now:.2f}), "
+                    f"EMA{med_p} ({med_now:.2f}), EMA{slow_p} ({slow_now:.2f}), stop={stop_dist:.2f}."
                 ),
             )
 
         return OpenDecision(
             direction=TradeDirection.NONE,
             reasoning=(
-                f"No aligned crossover: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, "
+                f"No trigger or alignment: close={close_px:.2f}, EMA{fast_p}={fast_now:.2f}, "
                 f"EMA{med_p}={med_now:.2f}, EMA{slow_p}={slow_now:.2f}."
             ),
         )
