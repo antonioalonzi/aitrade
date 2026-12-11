@@ -69,8 +69,8 @@ def main():
     close_strategy = os.environ["CLOSE_STRATEGY"]
     logger.info(f"Trading Strategy: open={open_strategy}, close={close_strategy}")
     open_ai_client_bean = _build_open_ai_client(open_strategy, close_strategy)
-    open_strategy_bean = _build_open_strategy_bean(open_ai_client_bean, open_strategy, trader_config)
-    close_strategy_bean = _build_close_strategy_bean(close_strategy, open_ai_client_bean, trader_config)
+    open_strategy_bean = _build_open_strategy_bean(open_ai_client_bean, open_strategy)
+    close_strategy_bean = _build_close_strategy_bean(close_strategy, open_ai_client_bean)
 
     trader = Trader(open_strategy_bean, close_strategy_bean, ig_trading_client_bean, trade_repository_bean, market_data_repository_bean, trader_config)
 
@@ -114,7 +114,7 @@ def _build_open_ai_client(open_strategy: str, close_strategy: str) -> OpenAIClie
     return None
 
 
-def _build_open_strategy_bean(open_ai_client_bean: OpenAIClient | None, open_strategy: str, trader_config: dict[str, list[str] | float | int | str]) -> OpenStrategy:
+def _build_open_strategy_bean(open_ai_client_bean: OpenAIClient | None, open_strategy: str) -> OpenStrategy:
     match open_strategy:
         case 'AiOpenStrategy' if open_ai_client_bean:
             return AiOpenStrategy(open_ai_client_bean)
@@ -126,7 +126,7 @@ def _build_open_strategy_bean(open_ai_client_bean: OpenAIClient | None, open_str
     raise ValueError(f"open_strategy {open_strategy} not supported!")
 
 
-def _build_close_strategy_bean(close_strategy: str, open_ai_client_bean: OpenAIClient | None, trader_config: dict[str, list[str] | float | int | str]) -> CloseStrategy:
+def _build_close_strategy_bean(close_strategy: str, open_ai_client_bean: OpenAIClient | None) -> CloseStrategy:
     match close_strategy:
         case 'AiCloseStrategy' if open_ai_client_bean:
             return AiCloseStrategy(open_ai_client_bean)
