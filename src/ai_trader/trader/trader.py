@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone, timedelta
 import random
 import time
@@ -36,6 +37,7 @@ class Trader:
         self.market_data_repository = market_data_repository
         self.config = config
         self.backtest_datetime = None
+        self.ig_consecutive_connection_failures = 0
 
     def run(self):
         if not self._connect_if_required():
@@ -112,9 +114,13 @@ class Trader:
             try:
                 self.ig_trading_client.connect()
                 logger.info("IG client connected successfully.")
-
+                self.ig_consecutive_connection_failures = 0
             except Exception as e:
                 logger.error(f"Could not connect to IG: {str(e)}")
+                self.ig_consecutive_connection_failures += 1
+                if self.ig_consecutive_connection_failures >= 3:
+                    logger.error("Failed to connect to IG 3 times in a row. Exiting.")
+                    os._exit(1)
                 return False
 
         return True
