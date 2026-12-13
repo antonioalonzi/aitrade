@@ -10,7 +10,7 @@ MARKET_TIMES = {
     "UK": {
         "timeZone": ZoneInfo("Europe/London"),
         "open": time(8, 0),
-        "close": time(16, 30)
+        "close": time(16, 0)
     },
     "DE": {
         "timeZone": ZoneInfo("Europe/Berlin"),
