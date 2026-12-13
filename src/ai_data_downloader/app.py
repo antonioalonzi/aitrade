@@ -29,6 +29,7 @@ class AiDataDownloader:
         self.market_data_in_memory_info = market_data_in_memory_info
         self.market_data_listener = market_data_listener
         self.epics = epics
+        self.ig_consecutive_connection_failures = 0
 
     def subscribe_to_market_data(self) -> None:
         self.connect()
@@ -39,9 +40,14 @@ class AiDataDownloader:
         try:
             self.ig_data_downloader_client.connect()
             logger.info("IG data downloader client connected successfully.")
+            self.ig_consecutive_connection_failures = 0
 
         except Exception as e:
-            logger.error(f"Could not connect to IG data downloader: {str(e)}")
+            logger.error(f"Could not connect to IG: {str(e)}")
+            self.ig_consecutive_connection_failures += 1
+            if self.ig_consecutive_connection_failures > 3:
+                logger.error("Failed to connect to IG 3 times in a row. Exiting.")
+                os._exit(1)
             return False
 
 
