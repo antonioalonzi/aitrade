@@ -14,8 +14,8 @@ from ai_trader.trading_utils.market_times import is_epic_open, only_open_epics
         ("2026-10-14 13:29:00+00:00", "IX.D.SPTRD.DAILY.IP", False), # Wednesday
         ("2026-10-14 13:31:00+00:00", "IX.D.SPTRD.DAILY.IP", True), # Wednesday
         ("2026-10-14 17:00:00+00:00", "IX.D.SPTRD.DAILY.IP", True), # Wednesday
-        ("2026-10-14 20:29:00+00:00", "IX.D.SPTRD.DAILY.IP", True), # Wednesday
-        ("2026-10-14 20:31:00+00:00", "IX.D.SPTRD.DAILY.IP", False), # Wednesday
+        ("2026-10-14 19:59:00+00:00", "IX.D.SPTRD.DAILY.IP", True), # Wednesday
+        ("2026-10-14 20:01:00+00:00", "IX.D.SPTRD.DAILY.IP", False), # Wednesday
         ("2026-10-16 17:00:00+00:00", "IX.D.SPTRD.DAILY.IP", True), # Friday
         ("2026-10-17 17:00:00+00:00", "IX.D.SPTRD.DAILY.IP", False), # Saturday
         ("2026-10-18 17:00:00+00:00", "IX.D.SPTRD.DAILY.IP", False), # Sunday
