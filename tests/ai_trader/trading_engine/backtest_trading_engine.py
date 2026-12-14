@@ -37,17 +37,17 @@ def test_trading_engine(
     epic = "IX.D.SPTRD.DAILY.IP"
 
     from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
-    to_dt = datetime.fromisoformat("2026-12-10T21:40:05+00")
+    to_dt = datetime.fromisoformat("2026-12-14T21:05:05+00")
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
 
     trader_config = {
         "epics": [epic],
-        "leverage": 1.2,
+        "leverage": 1,
         "evaluate_enter_the_market_interval_in_minutes": 1,
         "evaluate_exit_the_market_interval_in_minutes": 1,
-        "trade_minimum_length_in_minutes": 4,
+        "trade_minimum_length_in_minutes": 1,
     }
 
     # openai_engine = OpenAIClient('http://server:9402', 'qwen3.6:27b', None, 16384, 0.1, 240)
