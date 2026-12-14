@@ -45,8 +45,8 @@ class Trader:
 
         open_position = self.ig_trading_client.get_first_open_position()
 
-        # wait 5 secs to make sure the data has been downloaded for this minute
-        time.sleep(5)
+        # wait few secs to make sure the data has been downloaded for this minute
+        time.sleep(1)
 
         self._execute_trade_decision(open_position)
 
