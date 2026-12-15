@@ -1,6 +1,6 @@
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -38,6 +38,11 @@ def test_trading_engine(
 
     from_dt = datetime.fromisoformat("2026-10-15T07:59:01+00")
     to_dt = datetime.fromisoformat("2026-12-14T21:01:01+00")
+
+    # override times
+    last_trade = back_testing_trade_repository.get_last_trade()
+    from_dt = last_trade.closed_at if last_trade else from_dt
+    to_dt = datetime.now(timezone.utc)
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
@@ -79,7 +84,7 @@ def test_trading_engine(
     trader.backtest_datetime = current_dt
     real_market_data_repository.backtest_datetime = current_dt
 
-    next_deal_id = 1
+    next_deal_id = int(last_trade.id.replace('DEAL_', '')) + 1 if last_trade else 1
 
     def mock_open_position(epic_arg, direction, size, stop_distance, limit_distance):
         nonlocal next_deal_id
