@@ -44,6 +44,8 @@ def is_epic_open(epic_id: str, utc_datetime: datetime) -> bool:
     if local_dt.weekday() >= 5:
         return False
 
+    # add a holiday calendar
+
     current_time = local_dt.time()
     return open_time <= current_time <= close_time
 

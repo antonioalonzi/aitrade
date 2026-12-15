@@ -36,8 +36,8 @@ def test_trading_engine(
     # epic = "IX.D.FTSE.DAILY.IP"
     epic = "IX.D.SPTRD.DAILY.IP"
 
-    from_dt = datetime.fromisoformat("2026-10-15T08:00:05+00")
-    to_dt = datetime.fromisoformat("2026-12-14T21:01:05+00")
+    from_dt = datetime.fromisoformat("2026-10-15T07:59:01+00")
+    to_dt = datetime.fromisoformat("2026-12-14T21:01:01+00")
 
     ig_trading_client = MagicMock()
     ig_trading_client.fetch_account_balance.return_value = 3_000
@@ -116,6 +116,8 @@ def test_trading_engine(
     # when
     open_position = None
     while current_dt < to_dt:
+        current_dt += timedelta(minutes=1)
+
         real_market_data_repository.backtest_datetime = current_dt
         trader.backtest_datetime = current_dt
 
@@ -137,16 +139,3 @@ def test_trading_engine(
                 "level": trade.open_price,
                 "createdDate": trade.opened_at.strftime("%Y-%m-%dT%H:%M:%S"),
             }
-
-        # increment time
-        current_dt += timedelta(minutes=1)
-
-        # skip weekends
-        if current_dt.weekday() == 5:  # Saturday
-            current_dt += timedelta(days=2)
-            current_dt = current_dt.replace(hour=8, minute=0, second=0, microsecond=0)
-
-        # skip night hours (from 21:00 to 08:00)
-        if current_dt.hour >= 21:
-            current_dt += timedelta(days=1)
-            current_dt = current_dt.replace(hour=8, minute=0, second=0, microsecond=0)
