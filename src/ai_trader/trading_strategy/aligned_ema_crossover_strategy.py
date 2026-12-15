@@ -121,6 +121,13 @@ def _extract_open_time(open_trade: Trade, open_position: dict, fallback_now: dat
     return fallback_now
 
 
+# Enters (BUY/SELL): outside cooldown and daily consecutive-loss limit, when:
+#  - ATR >= MIN_ATR,
+#  - ADX >= MIN_ADX,
+#  - EMA spreads >= MIN_EMA_SPREAD,
+#  - slow EMA slope meets threshold,
+#  - price and fast/medium EMAs sit on the trend side of the slow EMA,
+#  - fast/medium EMAs cross or align in that direction.
 class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
     """Enters on EMA 10/30 crossovers or 3-EMA alignment with ADX, ATR, and EMA separation filters."""
 
@@ -291,6 +298,12 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
         )
 
 
+# Exits (should_close=True): when
+#  - adverse move reaches stop_dist for STOP_CONFIRM_BARS (measured against close if STOP_ON_CLOSE is True, else low for longs / high for shorts),
+# or
+#  - USE_REVERSE_CROSS_EXIT is True
+#  - MIN_HOLD_MINUTES has elapsed
+#  - and fast/medium EMAs cross in the opposite direction for EXIT_CONFIRM_BARS.
 class AlignedEmaCrossoverCloseStrategy(CloseStrategy):
     """Relaxed exit strategy: checks stops on close (with bar confirmation) and optionally on reverse cross."""
 
