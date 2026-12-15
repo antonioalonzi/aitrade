@@ -46,3 +46,22 @@ def test_only_open_epics():
 
     # then
     assert open_epics == ["IX.D.FTSE.DAILY.IP"]
+
+
+@pytest.mark.parametrize(
+    "date_time, epic",
+    [
+        ("2026-01-01 14:00:00+00:00", "IX.D.SPTRD.DAILY.IP"),
+        ("2026-04-03 14:00:00+00:00", "IX.D.SPTRD.DAILY.IP"),
+        ("2026-07-03 14:00:00+00:00", "IX.D.SPTRD.DAILY.IP"),
+        ("2027-03-26 14:00:00+00:00", "IX.D.SPTRD.DAILY.IP"),
+        ("2027-12-24 14:00:00+00:00", "IX.D.SPTRD.DAILY.IP"),
+        ("2026-01-01 12:00:00+00:00", "IX.D.FTSE.DAILY.IP"),
+        ("2026-04-03 12:00:00+00:00", "IX.D.FTSE.DAILY.IP"),
+        ("2026-04-06 12:00:00+00:00", "IX.D.FTSE.DAILY.IP"),
+        ("2027-05-31 12:00:00+00:00", "IX.D.FTSE.DAILY.IP"),
+        ("2027-12-28 12:00:00+00:00", "IX.D.FTSE.DAILY.IP"),
+    ],
+)
+def test_is_epic_closed_on_holiday(date_time: str, epic: str):
+    assert is_epic_open(epic, datetime.fromisoformat(date_time)) is False

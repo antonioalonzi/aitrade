@@ -1,5 +1,17 @@
-from datetime import time, datetime, timezone
+from datetime import date, time, datetime
 from zoneinfo import ZoneInfo
+
+EPIC_MARKET = {
+    # US
+    "IX.D.DOW.DAILY.IP": "US",
+    "IX.D.NASDAQ.CASH.IP": "US",
+    "UD.D.SOXXUS.DAILY.IP": "US",
+    "IX.D.SPTRD.DAILY.IP": "US",
+    # UK
+    "IX.D.FTSE.DAILY.IP": "UK",
+    # DE
+    "IX.D.DAX.DAILY.IP": "DE",
+}
 
 MARKET_TIMES = {
     "US": {
@@ -19,16 +31,35 @@ MARKET_TIMES = {
     },
 }
 
-EPIC_MARKET = {
-    # US
-    "IX.D.DOW.DAILY.IP": "US",
-    "IX.D.NASDAQ.CASH.IP": "US",
-    "UD.D.SOXXUS.DAILY.IP": "US",
-    "IX.D.SPTRD.DAILY.IP": "US",
-    # UK
-    "IX.D.FTSE.DAILY.IP": "UK",
-    # DE
-    "IX.D.DAX.DAILY.IP": "DE",
+MARKET_HOLIDAYS = {
+    "US": (frozenset({
+        date(2026, 9, 7),
+        date(2026, 11, 26),
+        date(2026, 12, 25),
+        date(2027, 1, 1),
+        date(2027, 1, 18),
+        date(2027, 2, 15),
+        date(2027, 3, 26),
+        date(2027, 5, 31),
+        date(2027, 6, 18),
+        date(2027, 7, 5),
+        date(2027, 9, 6),
+        date(2027, 11, 25),
+        date(2027, 12, 24),
+    })),
+    "UK": (frozenset({
+        date(2026, 8, 31),
+        date(2026, 12, 25),
+        date(2026, 12, 28),
+        date(2027, 1, 1),
+        date(2027, 3, 26),
+        date(2027, 3, 29),
+        date(2027, 5, 3),
+        date(2027, 5, 31),
+        date(2027, 8, 30),
+        date(2027, 12, 27),
+        date(2027, 12, 28),
+    })),
 }
 
 def is_epic_open(epic_id: str, utc_datetime: datetime) -> bool:
@@ -44,7 +75,8 @@ def is_epic_open(epic_id: str, utc_datetime: datetime) -> bool:
     if local_dt.weekday() >= 5:
         return False
 
-    # add a holiday calendar
+    if local_dt.date() in MARKET_HOLIDAYS.get(market_code, frozenset()):
+        return False
 
     current_time = local_dt.time()
     return open_time <= current_time <= close_time
