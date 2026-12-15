@@ -151,12 +151,13 @@ class AlignedEmaCrossoverOpenStrategy(OpenStrategy):
                 ),
             )
 
+        # Cooldown is tracked and configured per epic (does not block other epics).
         cooldown = timedelta(minutes=float(params["COOLDOWN_MINUTES"]))
         last_close = _LAST_CLOSE_BY_EPIC.get(epic)
         if last_close is not None and (now - last_close) < cooldown:
             return OpenDecision(
                 direction=TradeDirection.NONE,
-                reasoning=f"{type(self).__name__}: Cooldown active until {last_close + cooldown}.",
+                reasoning=f"{type(self).__name__}: Cooldown active for {epic} until {last_close + cooldown}.",
             )
 
         candles = trading_utils.avg_bid_offer(market_data)
