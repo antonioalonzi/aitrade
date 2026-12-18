@@ -33,15 +33,15 @@ def test_trading_engine(
     real_market_data_repository: MarketDataRepository,
 ):
     # given
-    # epic = "IX.D.FTSE.DAILY.IP"
-    epic = "IX.D.SPTRD.DAILY.IP"
+    epic = "IX.D.FTSE.DAILY.IP"
+    # epic = "IX.D.SPTRD.DAILY.IP"
 
     from_dt = datetime.fromisoformat("2026-10-15T07:59:01+00")
     to_dt = datetime.fromisoformat("2026-12-14T21:01:01+00")
 
     # override times
     last_trade = back_testing_trade_repository.get_last_trade()
-    from_dt = last_trade.closed_at if last_trade else from_dt
+    from_dt = (last_trade.closed_at + timedelta(days=1)).replace(hour=7, minute=59, second=1) if last_trade else from_dt
     to_dt = datetime.now(timezone.utc)
 
     ig_trading_client = MagicMock()
