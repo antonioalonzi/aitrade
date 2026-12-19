@@ -33,6 +33,8 @@ MARKET_TIMES = {
 
 MARKET_HOLIDAYS = {
     "US": (frozenset({
+        date(2026, 4, 3),
+        date(2026, 7, 3),
         date(2026, 9, 7),
         date(2026, 11, 26),
         date(2026, 12, 24),
@@ -51,6 +53,9 @@ MARKET_HOLIDAYS = {
         date(2027, 12, 24),
     })),
     "UK": (frozenset({
+        date(2026, 1, 1),
+        date(2026, 4, 3),
+        date(2026, 4, 6),
         date(2026, 8, 31),
         date(2026, 12, 24),
         date(2026, 12, 25),
